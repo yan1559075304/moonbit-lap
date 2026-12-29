@@ -239,3 +239,32 @@ test "Dinic preserves 1e9 fractional capacities and verifies min-cut theorem" {
   assert_false(s_mask[3])
   assert_true(cut_edges.length() >= 2)
 }
+
+///|
+test "Dinic handles mixed 1e15 and small capacities without dropping small edges" {
+  // Minimal mixed-scale graph: s->a has capacity 1e15, a->t has capacity 5.
+  let net = @lap.FlowNetwork::new(3)
+  net.add_edge(0, 1, 1.0e15, 0.0)
+  net.add_edge(1, 2, 5.0, 0.0)
+  let mf = @lap.dinic_max_flow(net, 0, 2)
+  assert_true(@lap.approx_eq(mf.total_flow, 5.0, tol=1.0e-9))
+  let (cut_f, s_mask, cut_edges) = @lap.dinic_min_cut(net, 0, 2)
+  assert_true(@lap.approx_eq(cut_f, 5.0, tol=1.0e-9))
+  assert_eq(s_mask, [true, true, false])
+  assert_eq(cut_edges.length(), 1)
+  assert_eq(cut_edges[0].from, 1)
+  assert_eq(cut_edges[0].to, 2)
+
+  // Mixed 1e14 bottleneck bypass + multiple small capacity paths.
+  let net2 = @lap.FlowNetwork::new(5)
+  net2.add_edge(0, 1, 1.0e14, 0.0)
+  net2.add_edge(0, 2, 3.0, 0.0)
+  net2.add_edge(1, 3, 2.0, 0.0)
+  net2.add_edge(1, 4, 1.0, 0.0)
+  net2.add_edge(2, 3, 1.0e14, 0.0)
+  net2.add_edge(3, 4, 4.5, 0.0)
+  let mf2 = @lap.dinic_max_flow(net2, 0, 4)
+  assert_true(@lap.approx_eq(mf2.total_flow, 5.5, tol=1.0e-9))
+  let (cut2, _, _) = @lap.dinic_min_cut(net2, 0, 4)
+  assert_true(@lap.approx_eq(cut2, 5.5, tol=1.0e-9))
+}

@@ -144,9 +144,9 @@ pub fn sparse_min_cost_assignment(SparseBipartiteGraph, maximize? : Bool) -> Bip
 
 pub fn supported_solvers() -> Array[String]
 
-pub fn verify_assignment_valid(CostMatrix, AssignmentResult, tol? : Double) -> Unit raise LapError
+pub fn verify_assignment_valid(CostMatrix, AssignmentResult, tol? : Double?) -> Unit raise LapError
 
-pub fn verify_duality(CostMatrix, AssignmentResult, tol? : Double) -> DualCertificate raise LapError
+pub fn verify_duality(CostMatrix, AssignmentResult, tol? : Double?) -> DualCertificate raise LapError
 
 pub fn verify_flow_conservation(FlowNetwork, MinCostFlowResult, tol? : Double) -> Unit raise LapError
 

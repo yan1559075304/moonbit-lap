@@ -183,18 +183,6 @@ fn sparse_solve_wide_min(
   let nr = g.n_left
   let nc = g.n_right
   let inf = pos_inf()
-  let mut max_abs_w = 0.0
-  for w in g.weights {
-    let aw = abs_f64(w)
-    if is_finite_f64(aw) && aw > max_abs_w {
-      max_abs_w = aw
-    }
-  }
-  let cost_eps = if max_abs_w > 0.0 {
-    max_f64(1.0e-30, 1.0e-12 * max_abs_w)
-  } else {
-    0.0
-  }
   let u = Array::make(nr, 0.0)
   let v = Array::make(nc, 0.0)
   // Initialize left potentials u[i] = min_j (sign * w_ij) so reduced costs >= 0.
@@ -248,7 +236,7 @@ fn sparse_solve_wide_min(
       match popped {
         None => break
         Some((d, j)) => {
-          if vis_c[j] || d > dist[j] + cost_eps {
+          if vis_c[j] || d > dist[j] {
             continue
           }
           vis_c[j] = true

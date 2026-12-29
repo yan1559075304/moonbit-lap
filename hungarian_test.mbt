@@ -64,9 +64,9 @@ test "Hungarian randomized parity with JV + DualCertificate across 60 matrices" 
     match (j_res, h_res) {
       (Ok(jr), Ok(hr)) => {
         assert_true(@lap.approx_eq(jr.total_cost, hr.total_cost, tol=1.0e-8))
-        let cert_h = @lap.verify_duality(mat, hr, tol=1.0e-7)
+        let cert_h = @lap.verify_duality(mat, hr, tol=Some(1.0e-7))
         assert_true(cert_h.certified)
-        let cert_j = @lap.verify_duality(mat, jr, tol=1.0e-7)
+        let cert_j = @lap.verify_duality(mat, jr, tol=Some(1.0e-7))
         assert_true(cert_j.certified)
       }
       (Err(Infeasible(_)), Err(Infeasible(_))) => ()
@@ -109,8 +109,89 @@ test "Scale-adaptive tolerances: 1e9 large costs certify cleanly and 1e-9 tiny c
   let h_tiny = @lap.linear_sum_assignment(tiny, solver=KuhnMunkres)
   let s_tiny = @lap.linear_sum_assignment(tiny, solver=SparseSap)
   let f_tiny = @lap.linear_sum_assignment(tiny, solver=FlowSsp)
-  assert_true(@lap.verify_duality(tiny, h_tiny, tol=1.0e-18).certified)
+  assert_true(@lap.verify_duality(tiny, h_tiny).certified)
+  assert_true(@lap.verify_duality(tiny, j_tiny).certified)
   assert_true(@lap.approx_eq(j_tiny.total_cost, h_tiny.total_cost, tol=1.0e-18))
   assert_true(@lap.approx_eq(j_tiny.total_cost, s_tiny.total_cost, tol=1.0e-18))
   assert_true(@lap.approx_eq(j_tiny.total_cost, f_tiny.total_cost, tol=1.0e-18))
+}
+
+///|
+test "verify_duality rejects suboptimal forged assignments even with 1e10 outliers, 1e-9 tiny scale, or strict user tol" {
+  // 1. 3x3 matrix with a 1e10 outlier: optimal is 3.0 (diagonal 1+1+1), forged suboptimal is 19.0 (1+9+9).
+  let mat_outlier = @lap.CostMatrix::from_rows([
+    [1.0, 1.0e10, 100.0],
+    [100.0, 1.0, 9.0],
+    [100.0, 9.0, 1.0],
+  ])
+  let opt_out = @lap.hungarian_solve(mat_outlier)
+  assert_true(@lap.approx_eq(opt_out.total_cost, 3.0, tol=1.0e-9))
+  assert_true(@lap.verify_duality(mat_outlier, opt_out).certified)
+
+  let forged_with_opt_duals : @lap.AssignmentResult = {
+    row_ind: [0, 1, 2],
+    col_ind: [0, 2, 1],
+    total_cost: 19.0,
+    u: opt_out.u,
+    v: opt_out.v,
+    maximize: false,
+  }
+  assert_false(
+    @lap.verify_duality(mat_outlier, forged_with_opt_duals).certified,
+  )
+
+  // Even if duals are shifted up to match 19.0, dual feasibility on optimal edges (1,1)/(2,2) rejects it.
+  let forged_with_shifted_duals : @lap.AssignmentResult = {
+    row_ind: [0, 1, 2],
+    col_ind: [0, 2, 1],
+    total_cost: 19.0,
+    u: [opt_out.u[0], opt_out.u[1] + 8.0, opt_out.u[2] + 8.0],
+    v: opt_out.v,
+    maximize: false,
+  }
+  assert_false(
+    @lap.verify_duality(mat_outlier, forged_with_shifted_duals).certified,
+  )
+
+  // 2. 1e-9 tiny matrix: optimal is 2e-9, forged suboptimal is 18e-9 -> must NOT certify.
+  let mat_tiny = @lap.CostMatrix::from_rows([[1.0e-9, 9.0e-9], [9.0e-9, 1.0e-9]])
+  let opt_tiny = @lap.hungarian_solve(mat_tiny)
+  assert_true(@lap.approx_eq(opt_tiny.total_cost, 2.0e-9, tol=1.0e-18))
+  assert_true(@lap.verify_duality(mat_tiny, opt_tiny).certified)
+  let forged_tiny : @lap.AssignmentResult = {
+    row_ind: [0, 1],
+    col_ind: [1, 0],
+    total_cost: 18.0e-9,
+    u: opt_tiny.u,
+    v: opt_tiny.v,
+    maximize: false,
+  }
+  assert_false(@lap.verify_duality(mat_tiny, forged_tiny).certified)
+
+  // 3. Explicit user tol is never silently relaxed (1e-12 violation vs strict tol=1e-15 -> false).
+  let perturbed : @lap.AssignmentResult = {
+    row_ind: opt_out.row_ind,
+    col_ind: opt_out.col_ind,
+    total_cost: opt_out.total_cost,
+    u: [opt_out.u[0] + 1.0e-12, opt_out.u[1], opt_out.u[2]],
+    v: opt_out.v,
+    maximize: false,
+  }
+  assert_false(
+    @lap.verify_duality(mat_outlier, perturbed, tol=Some(1.0e-15)).certified,
+  )
+  let bad_total : @lap.AssignmentResult = {
+    row_ind: opt_out.row_ind,
+    col_ind: opt_out.col_ind,
+    total_cost: opt_out.total_cost + 1.0e-12,
+    u: opt_out.u,
+    v: opt_out.v,
+    maximize: false,
+  }
+  let strict_check : Result[Unit, @lap.LapError] = Ok(
+    @lap.verify_assignment_valid(mat_outlier, bad_total, tol=Some(1.0e-15)),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(strict_check is Err(NumericalError(_)))
 }

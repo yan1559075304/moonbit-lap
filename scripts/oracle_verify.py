@@ -680,6 +680,255 @@ def run_cli_error_checks(cli: list[str], td: Path) -> int:
     return len(err_cases)
 
 
+def py_exact_int_mcmf(
+    n: int,
+    s: int,
+    t: int,
+    edges: list[tuple[int, int, int, int]],
+) -> tuple[int, int]:
+    """Exact arbitrary-precision integer Successive Shortest Path MCMF reference."""
+    import heapq
+    from collections import deque
+
+    adj: list[list[list[int]]] = [[] for _ in range(n)]
+    for u, v, cap, cost in edges:
+        rev_u = len(adj[v])
+        rev_v = len(adj[u])
+        adj[u].append([v, cap, cost, rev_u])
+        adj[v].append([u, 0, -cost, rev_v])
+
+    inf_val = 10**40
+    # SPFA for initial potentials
+    dist_init = [inf_val] * n
+    in_q = [False] * n
+    dist_init[s] = 0
+    q = deque([s])
+    in_q[s] = True
+    while q:
+        u = q.popleft()
+        in_q[u] = False
+        for v, cap, cost, _ in adj[u]:
+            if cap > 0 and dist_init[u] + cost < dist_init[v]:
+                dist_init[v] = dist_init[u] + cost
+                if not in_q[v]:
+                    q.append(v)
+                    in_q[v] = True
+    pot = [d if d < inf_val else 0 for d in dist_init]
+
+    total_flow = 0
+    total_cost = 0
+    while True:
+        dist = [inf_val] * n
+        pv = [-1] * n
+        pe = [-1] * n
+        dist[s] = 0
+        pq: list[tuple[int, int]] = [(0, s)]
+        while pq:
+            d, u = heapq.heappop(pq)
+            if d > dist[u]:
+                continue
+            pu = pot[u]
+            for idx, (v, cap, cost, _rev) in enumerate(adj[u]):
+                if cap > 0:
+                    rc = cost + pu - pot[v]
+                    nd = d + rc
+                    if nd < dist[v]:
+                        dist[v] = nd
+                        pv[v] = u
+                        pe[v] = idx
+                        heapq.heappush(pq, (nd, v))
+        if dist[t] >= inf_val:
+            break
+        for i in range(n):
+            if dist[i] < inf_val:
+                pot[i] += dist[i]
+        push = inf_val
+        cur = t
+        while cur != s:
+            u = pv[cur]
+            idx = pe[cur]
+            push = min(push, adj[u][idx][1])
+            cur = u
+        cur = t
+        path_cost = 0
+        while cur != s:
+            u = pv[cur]
+            idx = pe[cur]
+            rev = adj[u][idx][3]
+            path_cost += adj[u][idx][2]
+            adj[u][idx][1] -= push
+            adj[cur][rev][1] += push
+            cur = u
+        total_flow += push
+        total_cost += push * path_cost
+    return total_flow, total_cost
+
+
+def py_exact_int_maxflow(
+    n: int,
+    s: int,
+    t: int,
+    edges: list[tuple[int, int, int]],
+) -> int:
+    """Exact arbitrary-precision integer Edmonds-Karp max-flow reference (avoids int32 overflow in SciPy)."""
+    from collections import deque
+
+    adj: list[list[list[int]]] = [[] for _ in range(n)]
+    for u, v, cap in edges:
+        rev_u = len(adj[v])
+        rev_v = len(adj[u])
+        adj[u].append([v, cap, rev_u])
+        adj[v].append([u, 0, rev_v])
+
+    total = 0
+    while True:
+        pv = [-1] * n
+        pe = [-1] * n
+        q = deque([s])
+        pv[s] = s
+        while q and pv[t] == -1:
+            u = q.popleft()
+            for idx, (v, cap, _rev) in enumerate(adj[u]):
+                if cap > 0 and pv[v] == -1:
+                    pv[v] = u
+                    pe[v] = idx
+                    q.append(v)
+        if pv[t] == -1:
+            break
+        push = 10**40
+        cur = t
+        while cur != s:
+            u = pv[cur]
+            idx = pe[cur]
+            if adj[u][idx][1] < push:
+                push = adj[u][idx][1]
+            cur = u
+        cur = t
+        while cur != s:
+            u = pv[cur]
+            idx = pe[cur]
+            rev = adj[u][idx][2]
+            adj[u][idx][1] -= push
+            adj[cur][rev][1] += push
+            cur = u
+        total += push
+    return total
+
+
+def run_mixed_scale_batch(cli: list[str], td: Path, rng: np.random.Generator) -> int:
+    # 1. 105 mixed 1e14 + small integer capacity maxflow/mincut/flow vs exact Python int maxflow
+    cap_specs: list[tuple[int, int, list[tuple[int, int, int]]]] = []
+    for idx in range(105):
+        if idx == 0:
+            # Exact minimal counterexample: s->a = 1e15, a->t = 5
+            n = 3
+            edges_int = [(0, 1, 10**15), (1, 2, 5)]
+        else:
+            n = int(rng.integers(5, 13))
+            edges_int = []
+            for u in range(n - 1):
+                for v in range(u + 1, n):
+                    if rng.random() < 0.45:
+                        # Mix small capacities (1..25) and huge 1e14 capacities
+                        cap = int(rng.integers(1, 5)) * (10**14) if rng.random() < 0.35 else int(rng.integers(1, 30))
+                        edges_int.append((u, v, cap))
+        cap_specs.append((idx, n, edges_int))
+
+    def check_cap(item: tuple[int, int, list[tuple[int, int, int]]]) -> None:
+        idx, n, edges_int = item
+        dp = td / f"mix_cap_{idx}.dimacs"
+        mfp = td / f"mix_mf_{idx}.json"
+        mcp = td / f"mix_mc_{idx}.json"
+        flp = td / f"mix_flcap_{idx}.json"
+        write_dimacs_flow(dp, n, 0, n - 1, [(u, v, float(cap), 0.0) for u, v, cap in edges_int])
+        run_cli(cli, ["maxflow", "--in", str(dp), "--source", "0", "--sink", str(n - 1), "--out", str(mfp)])
+        run_cli(cli, ["mincut", "--in", str(dp), "--source", "0", "--sink", str(n - 1), "--out", str(mcp)])
+        run_cli(cli, ["flow", "--in", str(dp), "--source", "0", "--sink", str(n - 1), "--report", str(flp)])
+        ex_mf = float(py_exact_int_maxflow(n, 0, n - 1, edges_int))
+        mf_rep = json.loads(mfp.read_text(encoding="utf-8"))
+        mc_rep = json.loads(mcp.read_text(encoding="utf-8"))
+        fl_rep = json.loads(flp.read_text(encoding="utf-8"))
+        assert abs(mf_rep["total_flow"] - ex_mf) <= max(1e-6, 1e-12 * ex_mf), (
+            f"mix_cap_{idx}: dinic={mf_rep['total_flow']} vs exact={ex_mf}"
+        )
+        assert abs(mc_rep["max_flow"] - ex_mf) <= max(1e-6, 1e-12 * ex_mf)
+        assert abs(mc_rep["cut_capacity"] - ex_mf) <= max(1e-6, 1e-12 * ex_mf)
+        assert abs(fl_rep["total_flow"] - ex_mf) <= max(1e-6, 1e-12 * ex_mf), (
+            f"mix_cap_{idx}: flow={fl_rep['total_flow']} vs exact={ex_mf}"
+        )
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        list(ex.map(check_cap, cap_specs))
+
+    # 2. 105 mixed 1e13 cost + small cost MCMF vs exact Python int SSP
+    cost_specs: list[tuple[int, int, list[tuple[int, int, int, int]]]] = []
+    for idx in range(105):
+        n = int(rng.integers(5, 11))
+        edges_int: list[tuple[int, int, int, int]] = []
+        # Always include one cheap small-cost path and mix with 1e13-cost & high-capacity edges
+        for u in range(n - 1):
+            for v in range(u + 1, n):
+                if rng.random() < 0.5:
+                    cap = int(rng.integers(1, 4)) * (10**13) if rng.random() < 0.2 else int(rng.integers(1, 12))
+                    cost = int(rng.integers(1, 4)) * (10**13) if rng.random() < 0.35 else int(rng.integers(-20, 40))
+                    edges_int.append((u, v, cap, cost))
+        cost_specs.append((idx, n, edges_int))
+
+    def check_cost(item: tuple[int, int, list[tuple[int, int, int, int]]]) -> None:
+        idx, n, edges_int = item
+        dp = td / f"mix_cost_{idx}.dimacs"
+        rp = td / f"mix_cost_{idx}.json"
+        write_dimacs_flow(dp, n, 0, n - 1, [(u, v, float(cap), float(cost)) for u, v, cap, cost in edges_int])
+        run_cli(cli, ["flow", "--in", str(dp), "--source", "0", "--sink", str(n - 1), "--report", str(rp)])
+        rep = json.loads(rp.read_text(encoding="utf-8"))
+        ex_f, ex_c = py_exact_int_mcmf(n, 0, n - 1, edges_int)
+        assert abs(rep["total_flow"] - float(ex_f)) <= max(1e-6, 1e-10 * abs(float(ex_f))), (
+            f"mix_cost_{idx}: flow {rep['total_flow']} vs exact {ex_f}"
+        )
+        assert abs(rep["total_cost"] - float(ex_c)) <= max(1e-6, 1e-9 * abs(float(ex_c))), (
+            f"mix_cost_{idx}: cost {rep['total_cost']} vs exact {ex_c}"
+        )
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        list(ex.map(check_cost, cost_specs))
+
+    # 3. 55 randomized FlowSsp LAP cases with 1e12 forbidden/sentinel edges vs SciPy
+    lap_specs: list[tuple[int, np.ndarray, bool]] = []
+    for idx in range(55):
+        nr = int(rng.integers(4, 11))
+        nc = int(rng.integers(nr, 13))
+        maximize = (idx % 2 == 1)
+        mat = rng.uniform(-15.0, 25.0, (nr, nc))
+        # Mark ~65% entries with 1e12 sentinel while leaving a valid random matching of O(1) weights
+        mask = rng.random((nr, nc)) < 0.65
+        perm = rng.permutation(nc)
+        for r in range(nr):
+            mask[r, perm[r]] = False
+        mat[mask] = -1.0e12 if maximize else 1.0e12
+        lap_specs.append((idx, mat, maximize))
+
+    def check_sent_lap(item: tuple[int, np.ndarray, bool]) -> None:
+        idx, mat, maximize = item
+        ip = td / f"mix_lap_{idx}.npy"
+        rp = td / f"mix_lap_{idx}.json"
+        np.save(ip, mat.astype(np.float64))
+        args = ["lap", "--solver", "flow", "--in", str(ip), "--report", str(rp)]
+        if maximize:
+            args.append("--maximize")
+        run_cli(cli, args)
+        rep = json.loads(rp.read_text(encoding="utf-8"))
+        r_sc, c_sc = linear_sum_assignment(mat, maximize=maximize)
+        sc_cost = float(mat[r_sc, c_sc].sum())
+        assert abs(rep["total_cost"] - sc_cost) <= 1e-6, (
+            f"mix_lap_{idx} (maximize={maximize}): flow={rep['total_cost']} vs scipy={sc_cost}"
+        )
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        list(ex.map(check_sent_lap, lap_specs))
+
+    return len(cap_specs) + len(cost_specs) + len(lap_specs)
+
+
 def main() -> None:
     t0 = time.perf_counter()
     cli = find_cli_binary()
@@ -709,8 +958,11 @@ def main() -> None:
         n_err = run_cli_error_checks(cli, td)
         print(f"[PASS] CLI clean error exit (rc=1, zero PanicError): {n_err} cases")
 
+        n_mix = run_mixed_scale_batch(cli, td, rng)
+        print(f"[PASS] Mixed-scale stress oracle (1e15/1e14 caps, 1e13 costs, 1e12 LAP sentinels): {n_mix} cases")
+
     elapsed = time.perf_counter() - t0
-    total = n_lap + n_emd + n_mf + n_kb + n_bl + n_extra + n_err
+    total = n_lap + n_emd + n_mf + n_kb + n_bl + n_extra + n_err + n_mix
     print(f"\nALL {total} ORACLE VERIFICATION CASES PASSED in {elapsed:.2f}s!")
 
 

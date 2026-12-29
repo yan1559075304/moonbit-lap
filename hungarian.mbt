@@ -14,26 +14,29 @@ pub(all) struct DualCertificate {
 
 ///|
 /// Verifies primal feasibility, dual feasibility (`u_i + v_j <= c_ij` for minimize,
-/// `u_i + v_j >= c_ij` for maximize, and zero duals on unmatched excess vertices),
-/// and complementary slackness (`|u_i + v_j - c_ij| <= tol` on assigned pairs).
+/// `u_i + v_j >= c_ij` for maximize, and zero-slack dual signs on unmatched vertices),
+/// complementary slackness on assigned pairs, and strong duality gap.
+///
+/// When `tol` is `None`, checks use per-edge local tolerance `1e-9 * (|u_i| + |v_j| + |c_ij|)`
+/// with no fixed floor and no global matrix maximum inflation.
+/// When `tol` is `Some(t)`, `t` is enforced strictly without silent relaxation.
 pub fn verify_duality(
   cost : CostMatrix,
   res : AssignmentResult,
-  tol~ : Double = 1.0e-7,
+  tol~ : Double? = None,
 ) -> DualCertificate raise LapError {
+  match tol {
+    Some(t) =>
+      if !is_finite_f64(t) || t < 0.0 {
+        raise LapError::InvalidParameter(
+          "tol must be finite and >= 0, got \{t}",
+        )
+      }
+    None => ()
+  }
   let nr = cost.rows
   let nc = cost.cols
-  let mut max_abs_cost = 0.0
-  for v in cost.data {
-    let av = abs_f64(v)
-    if is_finite_f64(av) && av > max_abs_cost {
-      max_abs_cost = av
-    }
-  }
-  let dim = if nr > nc { nr } else { nc }
-  let scale = max_abs_cost * (if dim > 0 { dim.to_double() } else { 1.0 })
-  let eff_tol = max_f64(tol, 1.0e-9 * scale)
-  verify_assignment_valid(cost, res, tol=eff_tol)
+  verify_assignment_valid(cost, res, tol~)
   if res.u.length() != nr || res.v.length() != nc {
     raise LapError::InvalidShape(
       "Dual vector lengths (\{res.u.length()}, \{res.v.length()}) != matrix shape (\{nr}, \{nc})",
@@ -41,18 +44,30 @@ pub fn verify_duality(
   }
   let matched_r = Array::make(nr, false)
   let matched_c = Array::make(nc, false)
+  let mut primal_abs_sum = 0.0
   let mut max_comp_gap = 0.0
+  let mut comp_ok = true
   for k = 0; k < res.row_ind.length(); k = k + 1 {
     let r = res.row_ind[k]
     let c = res.col_ind[k]
     matched_r[r] = true
     matched_c[c] = true
-    let gap = abs_f64(res.u[r] + res.v[c] - cost.get(r, c))
-    if gap > max_comp_gap {
-      max_comp_gap = gap
+    let cij = cost.get(r, c)
+    primal_abs_sum = primal_abs_sum + abs_f64(cij)
+    let cgap = abs_f64(res.u[r] + res.v[c] - cij)
+    if cgap > max_comp_gap || is_nan_f64(cgap) {
+      max_comp_gap = cgap
+    }
+    let comp_tol = match tol {
+      Some(t) => t
+      None => 1.0e-9 * (abs_f64(res.u[r]) + abs_f64(res.v[c]) + abs_f64(cij))
+    }
+    if !(cgap <= comp_tol) {
+      comp_ok = false
     }
   }
   let mut max_viol = 0.0
+  let mut feasible_ok = true
   for r = 0; r < nr; r = r + 1 {
     for c = 0; c < nc; c = c + 1 {
       let cij = cost.get(r, c)
@@ -61,8 +76,15 @@ pub fn verify_duality(
       }
       let uv = res.u[r] + res.v[c]
       let viol = if res.maximize { cij - uv } else { uv - cij }
-      if viol > max_viol {
+      if viol > max_viol || is_nan_f64(viol) {
         max_viol = viol
+      }
+      let edge_tol = match tol {
+        Some(t) => t
+        None => 1.0e-9 * (abs_f64(res.u[r]) + abs_f64(res.v[c]) + abs_f64(cij))
+      }
+      if !(viol <= edge_tol) {
+        feasible_ok = false
       }
     }
   }
@@ -72,34 +94,50 @@ pub fn verify_duality(
   for r = 0; r < nr; r = r + 1 {
     if !matched_r[r] {
       let viol = if res.maximize { -res.u[r] } else { res.u[r] }
-      if viol > max_viol {
+      if viol > max_viol || is_nan_f64(viol) {
         max_viol = viol
+      }
+      let slack_tol = match tol {
+        Some(t) => t
+        None => 1.0e-9 * (abs_f64(res.u[r]) + primal_abs_sum)
+      }
+      if !(viol <= slack_tol) {
+        feasible_ok = false
       }
     }
   }
   for c = 0; c < nc; c = c + 1 {
     if !matched_c[c] {
       let viol = if res.maximize { -res.v[c] } else { res.v[c] }
-      if viol > max_viol {
+      if viol > max_viol || is_nan_f64(viol) {
         max_viol = viol
+      }
+      let slack_tol = match tol {
+        Some(t) => t
+        None => 1.0e-9 * (abs_f64(res.v[c]) + primal_abs_sum)
+      }
+      if !(viol <= slack_tol) {
+        feasible_ok = false
       }
     }
   }
   let mut dual_obj = 0.0
+  let mut dual_abs_sum = 0.0
   for r = 0; r < nr; r = r + 1 {
-    if matched_r[r] || !is_nan_f64(res.u[r]) {
-      dual_obj = dual_obj + res.u[r]
-    }
+    dual_obj = dual_obj + res.u[r]
+    dual_abs_sum = dual_abs_sum + abs_f64(res.u[r])
   }
   for c = 0; c < nc; c = c + 1 {
-    if matched_c[c] || !is_nan_f64(res.v[c]) {
-      dual_obj = dual_obj + res.v[c]
-    }
+    dual_obj = dual_obj + res.v[c]
+    dual_abs_sum = dual_abs_sum + abs_f64(res.v[c])
   }
   let gap = abs_f64(res.total_cost - dual_obj)
-  let certified = max_viol <= eff_tol &&
-    max_comp_gap <= eff_tol &&
-    gap <= eff_tol
+  let gap_tol = match tol {
+    Some(t) => t
+    None => 1.0e-9 * (primal_abs_sum + dual_abs_sum)
+  }
+  let gap_ok = gap <= gap_tol
+  let certified = feasible_ok && comp_ok && gap_ok
   {
     primal_objective: res.total_cost,
     dual_objective: dual_obj,

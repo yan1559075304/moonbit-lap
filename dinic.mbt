@@ -61,16 +61,6 @@ fn run_dinic_core(
   validate_source_sink(net, source, sink)
   let n = net.num_nodes
   let (adj, edge_loc) = build_dinic_residual(net)
-  let mut cap_scale = 0.0
-  for e in net.orig_edges {
-    if is_finite_f64(e.capacity) && e.capacity > cap_scale {
-      cap_scale = e.capacity
-    }
-  }
-  if cap_scale <= 0.0 {
-    cap_scale = 1.0
-  }
-  let eps = max_f64(1.0e-30, 1.0e-12 * cap_scale)
   let level = Array::make(n, -1)
   let iter = Array::make(n, 0)
   let queue : Array[Int32] = []
@@ -88,7 +78,7 @@ fn run_dinic_core(
       let list = adj[v]
       for idx = 0; idx < list.length(); idx = idx + 1 {
         let arc = list[idx]
-        if arc.cap > eps && level[arc.to] < 0 {
+        if arc.cap > 0.0 && level[arc.to] < 0 {
           level[arc.to] = level[v] + 1
           queue.push(arc.to)
         }
@@ -126,9 +116,9 @@ fn run_dinic_core(
       while iter[v] < list.length() {
         let idx = iter[v]
         let arc = list[idx]
-        if arc.cap > eps && level[v] + 1 == level[arc.to] {
+        if arc.cap > 0.0 && level[v] + 1 == level[arc.to] {
           let avail = if pushed < arc.cap { pushed } else { arc.cap }
-          if avail > eps {
+          if avail > 0.0 {
             path_e.push(idx)
             path_v.push(arc.to)
             path_push.push(avail)
@@ -163,7 +153,7 @@ fn run_dinic_core(
     }
     while true {
       let pushed = dfs_iter()
-      if pushed <= eps {
+      if pushed <= 0.0 {
         break
       }
       total_flow = total_flow + pushed
@@ -177,10 +167,10 @@ fn run_dinic_core(
     let (u, idx) = edge_loc[i]
     let cap_left = adj[u][idx].cap
     let raw_f = net.orig_edges[i].capacity - cap_left
-    let f = if abs_f64(raw_f) <= eps { 0.0 } else { raw_f }
+    let f = if raw_f <= 0.0 { 0.0 } else { raw_f }
     edge_flows.push(f)
     total_cost = total_cost + f * net.orig_edges[i].cost
-    if net.orig_edges[i].capacity > eps && cap_left <= eps {
+    if net.orig_edges[i].capacity > 0.0 && cap_left <= 0.0 {
       saturated = saturated + 1
     }
   }
@@ -193,7 +183,7 @@ fn run_dinic_core(
     let u = rq[rhead]
     rhead = rhead + 1
     for arc in adj[u] {
-      if arc.cap > eps && !vis[arc.to] {
+      if arc.cap > 0.0 && !vis[arc.to] {
         vis[arc.to] = true
         rq.push(arc.to)
       }
@@ -257,16 +247,6 @@ pub fn dinic_min_cut(
 ) -> (Double, Array[Bool], Array[DirectedEdge]) raise LapError {
   let (res, adj, _) = run_dinic_core(net, source, sink)
   let n = net.num_nodes
-  let mut cap_scale = 0.0
-  for e in net.orig_edges {
-    if is_finite_f64(e.capacity) && e.capacity > cap_scale {
-      cap_scale = e.capacity
-    }
-  }
-  if cap_scale <= 0.0 {
-    cap_scale = 1.0
-  }
-  let eps = max_f64(1.0e-30, 1.0e-12 * cap_scale)
   let s_side_mask = Array::make(n, false)
   let queue = [source]
   s_side_mask[source] = true
@@ -277,7 +257,7 @@ pub fn dinic_min_cut(
     let list = adj[u]
     for idx = 0; idx < list.length(); idx = idx + 1 {
       let arc = list[idx]
-      if arc.cap > eps && !s_side_mask[arc.to] {
+      if arc.cap > 0.0 && !s_side_mask[arc.to] {
         s_side_mask[arc.to] = true
         queue.push(arc.to)
       }

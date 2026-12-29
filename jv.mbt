@@ -49,11 +49,24 @@ pub fn assignment_cost(
 
 ///|
 /// Validates structural feasibility and exact objective parity of an `AssignmentResult`.
+///
+/// When `tol` is `None`, tolerance scales strictly with the assigned entries' cost sum
+/// (`1e-9 * sum(|c_{i,j}|)`), never inflating from unassigned huge entries or a fixed floor.
+/// When `tol` is `Some(t)`, `t` is enforced strictly without relaxation.
 pub fn verify_assignment_valid(
   cost : CostMatrix,
   res : AssignmentResult,
-  tol~ : Double = 1.0e-9,
+  tol~ : Double? = None,
 ) -> Unit raise LapError {
+  match tol {
+    Some(t) =>
+      if !is_finite_f64(t) || t < 0.0 {
+        raise LapError::InvalidParameter(
+          "tol must be finite and >= 0, got \{t}",
+        )
+      }
+    None => ()
+  }
   let expected_len = if cost.rows < cost.cols { cost.rows } else { cost.cols }
   if res.row_ind.length() != expected_len {
     raise LapError::InvalidShape(
@@ -61,19 +74,16 @@ pub fn verify_assignment_valid(
     )
   }
   let recomputed = assignment_cost(cost, res.row_ind, res.col_ind)
-  let mut max_abs = 0.0
+  let mut primal_abs_sum = 0.0
   for k = 0; k < res.row_ind.length(); k = k + 1 {
-    let aw = abs_f64(cost.get(res.row_ind[k], res.col_ind[k]))
-    if aw > max_abs {
-      max_abs = aw
-    }
+    primal_abs_sum = primal_abs_sum +
+      abs_f64(cost.get(res.row_ind[k], res.col_ind[k]))
   }
-  let dim = if cost.rows > cost.cols { cost.rows } else { cost.cols }
-  let eff_tol = max_f64(
-    tol,
-    1.0e-9 * max_abs * (if dim > 0 { dim.to_double() } else { 1.0 }),
-  )
-  if !approx_eq(recomputed, res.total_cost, tol=eff_tol) {
+  let eff_tol = match tol {
+    Some(t) => t
+    None => 1.0e-9 * primal_abs_sum
+  }
+  if !(abs_f64(recomputed - res.total_cost) <= eff_tol) {
     raise LapError::NumericalError(
       "Reported total_cost \{res.total_cost} != recomputed \{recomputed}",
     )

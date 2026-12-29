@@ -88,3 +88,49 @@ test "Min-Cost Max-Flow handles 1e-9 tiny costs/capacities and 1e9 large costs/c
     )
   }
 }
+
+///|
+test "Min-Cost Max-Flow handles mixed 1e15 capacities, 1e13 costs, 1e12 LAP sentinels, and zero-cost fractional cycles" {
+  // 1. Minimal mixed capacity: s->a = 1e15, a->t = 5 -> max flow = 5
+  let net_min = @lap.FlowNetwork::new(3)
+  net_min.add_edge(0, 1, 1.0e15, 2.0)
+  net_min.add_edge(1, 2, 5.0, 3.0)
+  let res_min = @lap.min_cost_max_flow(net_min, 0, 2)
+  @lap.verify_flow_conservation(net_min, res_min)
+  assert_true(@lap.approx_eq(res_min.total_flow, 5.0, tol=1.0e-9))
+  assert_true(@lap.approx_eq(res_min.total_cost, 25.0, tol=1.0e-9))
+
+  // 2. Mixed 1e13 high-cost branch vs small-cost optimal path
+  let net_mix = @lap.FlowNetwork::new(4)
+  net_mix.add_edge(0, 1, 1.0e14, 1.0)
+  net_mix.add_edge(1, 3, 2.0, 1.5)
+  net_mix.add_edge(0, 2, 3.0, 1.0e13)
+  net_mix.add_edge(2, 3, 3.0, 1.0)
+  let res_mix = @lap.min_cost_max_flow(net_mix, 0, 3, flow_limit=Some(2.0))
+  @lap.verify_flow_conservation(net_mix, res_mix)
+  assert_true(@lap.approx_eq(res_mix.total_flow, 2.0, tol=1.0e-9))
+  assert_true(@lap.approx_eq(res_mix.total_cost, 5.0, tol=1.0e-9))
+
+  // 3. FlowSsp LAP with 1e12 sentinel/forbidden-like weights alongside unit costs
+  let sent = @lap.CostMatrix::from_rows([
+    [1.0, 1.0e12, 1.0e12],
+    [1.0e12, 2.0, 1.0e12],
+    [1.0e12, 1.0e12, 3.0],
+  ])
+  let j_sent = @lap.linear_sum_assignment(sent, solver=JonkerVolgenant)
+  let f_sent = @lap.linear_sum_assignment(sent, solver=FlowSsp)
+  assert_true(@lap.approx_eq(f_sent.total_cost, 6.0, tol=1.0e-9))
+  assert_true(@lap.approx_eq(f_sent.total_cost, j_sent.total_cost, tol=1.0e-9))
+
+  // 4. SPFA zero-cost fractional cycle: 0->1 (+0.3), 1->2 (-0.1), 2->0 (-0.2)
+  // Sums to ~ -2.775e-17 in float64; must NOT falsely raise a negative-cycle error.
+  let net_zero = @lap.FlowNetwork::new(4)
+  net_zero.add_edge(0, 1, 5.0, 0.3)
+  net_zero.add_edge(1, 2, 5.0, -0.1)
+  net_zero.add_edge(2, 0, 5.0, -0.2)
+  net_zero.add_edge(2, 3, 4.0, 1.0)
+  let res_zero = @lap.min_cost_max_flow(net_zero, 0, 3)
+  @lap.verify_flow_conservation(net_zero, res_zero)
+  assert_true(@lap.approx_eq(res_zero.total_flow, 4.0, tol=1.0e-9))
+  assert_true(@lap.approx_eq(res_zero.total_cost, 4.8, tol=1.0e-9))
+}
