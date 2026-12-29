@@ -1,0 +1,12 @@
+_build/
+target/
+.mooncakes/
+__pycache__/
+tmp_*/
+scripts/*.npy
+scripts/*.csv
+scripts/*.svg
+scripts/*.json
+*.npy
+*.svg
+*.tar.gz

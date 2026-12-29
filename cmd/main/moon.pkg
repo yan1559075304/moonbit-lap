@@ -1,0 +1,5 @@
+import {
+  "liufenyi/lap",
+}
+
+pkgtype(kind: "executable")

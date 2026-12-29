@@ -1,0 +1,23 @@
+moonbit-lap (liufenyi/lap)
+Copyright (c) 2026 liufenyi
+
+This project is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Upstream Attribution:
+This library is an independent pure-MoonBit combinatorial optimization,
+graph matching, network flow, and optimal transport implementation referencing
+the algorithms and design of:
+
+1. SciPy (https://github.com/scipy/scipy)
+   `scipy.optimize.linear_sum_assignment` (Jonker-Volgenant rectangular LSAP)
+   and `scipy.sparse.csgraph` bipartite matching.
+   Licensed under the BSD-3-Clause License:
+   Copyright (c) 2001-2002 Enthought, Inc. 2003-2026, SciPy Developers.
+   SPDX-License-Identifier: BSD-3-Clause
+
+2. NetworkX (https://github.com/networkx/networkx)
+   Maximum-weight general graph matching (Edmonds Blossom) and network flow
+   algorithm references.
+   Licensed under the BSD-3-Clause License:
+   Copyright (c) 2004-2026, NetworkX Developers.
+   SPDX-License-Identifier: BSD-3-Clause
