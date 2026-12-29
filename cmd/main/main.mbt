@@ -5,10 +5,10 @@ fn print_usage() -> Unit {
   )
   println("Usage:")
   println(
-    "  lap lap       --in <cost.npy|csv> [--out <pairs.csv>] [--solver jv|hungarian|sparse|flow] [--maximize] [--svg <plot.svg>] [--report <res.json>]",
+    "  lap lap       --in <cost.npy|csv> [--out <pairs.csv>] [--solver jv|hungarian|sparse|flow] [--maximize] [--svg <plot.svg>] [--html <out.html>] [--report <res.json>]",
   )
   println(
-    "  lap hungarian --in <cost.npy|csv> [--out <pairs.csv>] [--maximize] [--svg <plot.svg>] [--report <res.json>]",
+    "  lap hungarian --in <cost.npy|csv> [--out <pairs.csv>] [--maximize] [--svg <plot.svg>] [--html <out.html>] [--report <res.json>]",
   )
   println(
     "  lap kbest     --in <cost.npy|csv> --k N [--maximize] [--report <res.json>]",
@@ -23,6 +23,15 @@ fn print_usage() -> Unit {
     "  lap flow      --in <net.dimacs> [--source S] [--sink T] [--limit F] [--zero-indexed] [--report <res.json>]",
   )
   println(
+    "  lap maxflow   --in <net.dimacs|adj.csv> [--source S] [--sink T] [--zero-indexed] [--has-header] [--out <res.json>] [--report <res.json>]",
+  )
+  println(
+    "  lap mincut    --in <net.dimacs|adj.csv> [--source S] [--sink T] [--zero-indexed] [--has-header] [--out <res.json>] [--report <res.json>]",
+  )
+  println(
+    "  lap konig     --in <bip.dimacs|mat.csv> [--zero-indexed] [--has-header] [--out <res.json>] [--report <res.json>]",
+  )
+  println(
     "  lap sinkhorn  --cost <c.npy|csv> --a <a.npy|csv> --b <b.npy|csv> [--reg 0.1] [--max-iter 1000] [--tol 1e-9] [--out <plan.npy|csv>] [--report <res.json>]",
   )
   println(
@@ -35,7 +44,7 @@ fn print_usage() -> Unit {
     "  lap npy-roundtrip --in <mat.npy|csv> --out <mat.npy|csv> [--has-header] [--fortran-order]",
   )
   println(
-    "  lap demo      [--seed U64] [--svg <plot.svg>] [--report <res.json>]",
+    "  lap demo      [--seed U64] [--svg <plot.svg>] [--html <out.html>] [--report <res.json>]",
   )
   println("  lap benchmark [--seed U64] [--report <rep.json>]")
   println("Flags:")
@@ -140,6 +149,7 @@ priv struct CliOpts {
   mut uw_path : String
   mut vw_path : String
   mut svg_path : String
+  mut html_path : String
   mut report_path : String
   mut solver_name : String
   mut mode_name : String
@@ -173,6 +183,7 @@ fn default_cli_opts() -> CliOpts {
     uw_path: "",
     vw_path: "",
     svg_path: "",
+    html_path: "",
     report_path: "",
     solver_name: "jv",
     mode_name: "min-cost",
@@ -277,6 +288,10 @@ fn parse_args(args : Array[String]) -> (String, CliOpts) raise {
       }
       "--svg" => {
         opts.svg_path = next_val(args, i, f)
+        i = i + 2
+      }
+      "--html" => {
+        opts.html_path = next_val(args, i, f)
         i = i + 2
       }
       "--report" => {
@@ -399,6 +414,17 @@ fn run_cli(args : Array[String]) -> Unit raise {
       }
       @fs.write_string_to_file(opts.svg_path, svg)
     }
+    if !opts.html_path.is_empty() {
+      let html = @lap.export_assignment_html(
+        mat,
+        km,
+        title=opts.title,
+        cert=Some(cert),
+      ) catch {
+        e => fail(@lap.format_error(e))
+      }
+      @fs.write_string_to_file(opts.html_path, html)
+    }
     if !opts.report_path.is_empty() {
       @fs.write_string_to_file(
         opts.report_path,
@@ -451,6 +477,12 @@ fn run_cli(args : Array[String]) -> Unit raise {
         e => fail(@lap.format_error(e))
       }
       @fs.write_string_to_file(opts.svg_path, svg)
+    }
+    if !opts.html_path.is_empty() {
+      let html = @lap.export_assignment_html(mat, res, title=opts.title, cert~) catch {
+        e => fail(@lap.format_error(e))
+      }
+      @fs.write_string_to_file(opts.html_path, html)
     }
     if !opts.report_path.is_empty() {
       @fs.write_string_to_file(
@@ -564,6 +596,124 @@ fn run_cli(args : Array[String]) -> Unit raise {
     )
     if !opts.report_path.is_empty() {
       @fs.write_string_to_file(opts.report_path, @lap.format_flow_json(res))
+    }
+    return
+  }
+  if cmd == "maxflow" || cmd == "mincut" {
+    if opts.in_path.is_empty() {
+      fail("\{cmd} requires --in <net.dimacs|adj.csv>")
+    }
+    let text = @fs.read_file_to_string(opts.in_path)
+    let (net, def_s, def_t) = if ends_with_ci(opts.in_path, ".csv") {
+      let mat = @lap.parse_cost_csv(text, has_header=opts.has_header) catch {
+        e => fail(@lap.format_error(e))
+      }
+      if mat.rows != mat.cols || mat.rows < 2 {
+        fail(
+          "CSV capacity matrix for \{cmd} must be square with >= 2 vertices, got (\{mat.rows}x\{mat.cols})",
+        )
+      }
+      let net = @lap.FlowNetwork::new(mat.rows) catch {
+        e => fail(@lap.format_error(e))
+      }
+      for r = 0; r < mat.rows; r = r + 1 {
+        for c = 0; c < mat.cols; c = c + 1 {
+          let cap = mat.get(r, c)
+          if @lap.is_finite_f64(cap) && cap > 0.0 {
+            net.add_edge(r, c, cap, 0.0) catch {
+              e => fail(@lap.format_error(e))
+            }
+          }
+        }
+      }
+      (net, 0, mat.rows - 1)
+    } else {
+      @lap.parse_dimacs_flow(text, one_indexed=opts.one_indexed) catch {
+        e => fail(@lap.format_error(e))
+      }
+    }
+    let s = match opts.source {
+      Some(v) => v
+      None => def_s
+    }
+    let t = match opts.sink {
+      Some(v) => v
+      None => def_t
+    }
+    let json_str = if cmd == "maxflow" {
+      let res = @lap.max_flow_dinic(net, s, t) catch {
+        e => fail(@lap.format_error(e))
+      }
+      println("maxflow: source=\{s} sink=\{t} total_flow=\{res.total_flow}")
+      @lap.format_flow_json(res)
+    } else {
+      let (mf, mask, cut_edges) = @lap.min_cut_dinic(net, s, t) catch {
+        e => fail(@lap.format_error(e))
+      }
+      println(
+        "mincut: source=\{s} sink=\{t} max_flow=\{mf} cut_edges=\{cut_edges.length()}",
+      )
+      @lap.format_dinic_min_cut_json(s, t, mf, mask, cut_edges)
+    }
+    if !opts.out_path.is_empty() {
+      @fs.write_string_to_file(opts.out_path, json_str)
+    }
+    if !opts.report_path.is_empty() {
+      @fs.write_string_to_file(opts.report_path, json_str)
+    }
+    return
+  }
+  if cmd == "konig" {
+    if opts.in_path.is_empty() {
+      fail("konig requires --in <bip.dimacs|mat.csv>")
+    }
+    let text = @fs.read_file_to_string(opts.in_path)
+    let g = if ends_with_ci(opts.in_path, ".csv") {
+      let mat = @lap.parse_cost_csv(text, has_header=opts.has_header) catch {
+        e => fail(@lap.format_error(e))
+      }
+      let mut has_inf = false
+      for v in mat.data {
+        if !@lap.is_finite_f64(v) {
+          has_inf = true
+          break
+        }
+      }
+      if has_inf {
+        @lap.SparseBipartiteGraph::from_cost_matrix(mat) catch {
+          e => fail(@lap.format_error(e))
+        }
+      } else {
+        let edges : Array[@lap.Edge] = []
+        for r = 0; r < mat.rows; r = r + 1 {
+          for c = 0; c < mat.cols; c = c + 1 {
+            let w = mat.get(r, c)
+            if w != 0.0 {
+              edges.push(@lap.Edge::new(r, c, w))
+            }
+          }
+        }
+        @lap.SparseBipartiteGraph::from_edges(mat.rows, mat.cols, edges) catch {
+          e => fail(@lap.format_error(e))
+        }
+      }
+    } else {
+      @lap.parse_dimacs_bipartite(text, one_indexed=opts.one_indexed) catch {
+        e => fail(@lap.format_error(e))
+      }
+    }
+    let res = @lap.bipartite_min_vertex_cover(g) catch {
+      e => fail(@lap.format_error(e))
+    }
+    println(
+      "konig: cover_size=\{res.cover_size} independent_set_size=\{res.independent_set_size} matching_cardinality=\{res.matching_cardinality} verified=\{res.verified}",
+    )
+    let json_str = @lap.format_konig_cover_json(res)
+    if !opts.out_path.is_empty() {
+      @fs.write_string_to_file(opts.out_path, json_str)
+    }
+    if !opts.report_path.is_empty() {
+      @fs.write_string_to_file(opts.report_path, json_str)
     }
     return
   }
