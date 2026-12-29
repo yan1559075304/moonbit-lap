@@ -61,7 +61,19 @@ pub fn verify_assignment_valid(
     )
   }
   let recomputed = assignment_cost(cost, res.row_ind, res.col_ind)
-  if !approx_eq(recomputed, res.total_cost, tol~) {
+  let mut max_abs = 0.0
+  for k = 0; k < res.row_ind.length(); k = k + 1 {
+    let aw = abs_f64(cost.get(res.row_ind[k], res.col_ind[k]))
+    if aw > max_abs {
+      max_abs = aw
+    }
+  }
+  let dim = if cost.rows > cost.cols { cost.rows } else { cost.cols }
+  let eff_tol = max_f64(
+    tol,
+    1.0e-9 * max_abs * (if dim > 0 { dim.to_double() } else { 1.0 }),
+  )
+  if !approx_eq(recomputed, res.total_cost, tol=eff_tol) {
     raise LapError::NumericalError(
       "Reported total_cost \{res.total_cost} != recomputed \{recomputed}",
     )

@@ -21,9 +21,19 @@ pub fn verify_duality(
   res : AssignmentResult,
   tol~ : Double = 1.0e-7,
 ) -> DualCertificate raise LapError {
-  verify_assignment_valid(cost, res, tol~)
   let nr = cost.rows
   let nc = cost.cols
+  let mut max_abs_cost = 0.0
+  for v in cost.data {
+    let av = abs_f64(v)
+    if is_finite_f64(av) && av > max_abs_cost {
+      max_abs_cost = av
+    }
+  }
+  let dim = if nr > nc { nr } else { nc }
+  let scale = max_abs_cost * (if dim > 0 { dim.to_double() } else { 1.0 })
+  let eff_tol = max_f64(tol, 1.0e-9 * scale)
+  verify_assignment_valid(cost, res, tol=eff_tol)
   if res.u.length() != nr || res.v.length() != nc {
     raise LapError::InvalidShape(
       "Dual vector lengths (\{res.u.length()}, \{res.v.length()}) != matrix shape (\{nr}, \{nc})",
@@ -87,7 +97,9 @@ pub fn verify_duality(
     }
   }
   let gap = abs_f64(res.total_cost - dual_obj)
-  let certified = max_viol <= tol && max_comp_gap <= tol && gap <= tol
+  let certified = max_viol <= eff_tol &&
+    max_comp_gap <= eff_tol &&
+    gap <= eff_tol
   {
     primal_objective: res.total_cost,
     dual_objective: dual_obj,

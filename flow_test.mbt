@@ -66,3 +66,26 @@ test "Min-Cost Max-Flow detects negative-cost cycle reachable from source" {
   }
   assert_true(res is Err(NumericalError(_)))
 }
+
+///|
+test "Min-Cost Max-Flow handles 1e-9 tiny costs/capacities and 1e9 large costs/capacities" {
+  for scale in [1.0e-9, 1.0e9] {
+    let net = @lap.FlowNetwork::new(4)
+    net.add_edge(0, 1, 2.0 * scale, 1.0 * scale)
+    net.add_edge(0, 2, 2.0 * scale, 5.0 * scale)
+    net.add_edge(1, 2, 1.0 * scale, 1.0 * scale)
+    net.add_edge(1, 3, 2.0 * scale, 2.0 * scale)
+    net.add_edge(2, 3, 2.0 * scale, 1.0 * scale)
+    let res = @lap.min_cost_max_flow(net, 0, 3)
+    @lap.verify_flow_conservation(net, res)
+    // Optimal flow: 2*scale via 0->1->3 (cost 3*scale) + 2*scale via 0->2->3 (cost 6*scale) = 18*scale^2
+    let expected_flow = 4.0 * scale
+    let expected_cost = 18.0 * scale * scale
+    assert_true(
+      @lap.approx_eq(res.total_flow, expected_flow, tol=1.0e-6 * scale),
+    )
+    assert_true(
+      @lap.approx_eq(res.total_cost, expected_cost, tol=1.0e-5 * scale * scale),
+    )
+  }
+}

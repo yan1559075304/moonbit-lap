@@ -94,3 +94,38 @@ test "Regression: large-scale 3x3 EMD with non-terminating fractional masses ter
   assert_true(@lap.approx_eq(emd.total_mass, 1.0, tol=1.0e-12))
   assert_true(@lap.approx_eq(emd.total_cost, 74766.97166666666, tol=1.0e-6))
 }
+
+///|
+test "Exact EMD works cleanly across 1e-9 and 1e9 cost scales and large balanced supplies" {
+  let base_cost = @lap.CostMatrix::from_rows([
+    [1.0, 4.0, 7.0],
+    [5.0, 2.0, 3.0],
+    [6.0, 8.0, 1.0],
+  ])
+  let jv = @lap.jv_solve(base_cost)
+  for scale in [1.0e-9, 1.0e9] {
+    let scaled_c = @lap.CostMatrix::zeros(3, 3)
+    for r = 0; r < 3; r = r + 1 {
+      for c = 0; c < 3; c = c + 1 {
+        scaled_c.set(r, c, base_cost.get(r, c) * scale)
+      }
+    }
+    let a = [1.0e9, 1.0e9, 1.0e9]
+    let b = [1.0e9, 1.0e9 + 0.5, 1.0e9 - 0.5]
+    let emd = @lap.earth_movers_distance(a, b, scaled_c, normalize=false)
+    assert_true(@lap.approx_eq(emd.total_mass, 3.0e9, tol=1.0e-2))
+    let emd_u = @lap.earth_movers_distance(
+      [1.0, 1.0, 1.0],
+      [1.0, 1.0, 1.0],
+      scaled_c,
+      normalize=false,
+    )
+    assert_true(
+      @lap.approx_eq(
+        emd_u.total_cost,
+        jv.total_cost * scale,
+        tol=1.0e-6 * scale,
+      ),
+    )
+  }
+}

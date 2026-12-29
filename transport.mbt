@@ -65,7 +65,8 @@ fn prepare_distributions(
     let nb = Array::makei(b.length(), fn(j) { b[j] / sum_b })
     (na, nb)
   } else {
-    if !approx_eq(sum_a, sum_b, tol=1.0e-6) {
+    let rel_tol = 1.0e-6 * max_f64(1.0, max_f64(sum_a, sum_b))
+    if !approx_eq(sum_a, sum_b, tol=rel_tol) {
       raise LapError::InvalidParameter(
         "Unbalanced distributions: sum(a)=\{sum_a} != sum(b)=\{sum_b} (pass normalize=true to auto-normalize)",
       )

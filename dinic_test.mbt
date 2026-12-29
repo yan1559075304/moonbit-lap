@@ -221,3 +221,21 @@ test "Dinic handles 20,000-node chain without stack overflow" {
   assert_eq(cut_edges[0].from, 12345)
   assert_eq(cut_edges[0].to, 12346)
 }
+
+///|
+test "Dinic preserves 1e9 fractional capacities and verifies min-cut theorem" {
+  let net = @lap.FlowNetwork::new(4)
+  net.add_edge(0, 1, 1.0e9 + 0.125, 0.0)
+  net.add_edge(0, 2, 1.0e9 + 0.25, 0.0)
+  net.add_edge(1, 3, 1.0e9 + 0.125, 0.0)
+  net.add_edge(2, 3, 1.0e9 + 0.25, 0.0)
+  net.add_edge(1, 2, 0.5, 0.0)
+  let expected = 2.0e9 + 0.375
+  let mf = @lap.dinic_max_flow(net, 0, 3)
+  assert_true(@lap.approx_eq(mf.total_flow, expected, tol=1.0e-3))
+  let (cut_f, s_mask, cut_edges) = @lap.dinic_min_cut(net, 0, 3)
+  assert_true(@lap.approx_eq(cut_f, expected, tol=1.0e-3))
+  assert_true(s_mask[0])
+  assert_false(s_mask[3])
+  assert_true(cut_edges.length() >= 2)
+}

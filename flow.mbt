@@ -137,6 +137,31 @@ fn validate_source_sink(
 }
 
 ///|
+fn flow_scales(net : FlowNetwork) -> (Double, Double, Double, Double) {
+  let mut cap_scale = 0.0
+  let mut cost_scale = 0.0
+  for e in net.orig_edges {
+    if is_finite_f64(e.capacity) && e.capacity > cap_scale {
+      cap_scale = e.capacity
+    }
+    let ac = abs_f64(e.cost)
+    if is_finite_f64(ac) && ac > cost_scale {
+      cost_scale = ac
+    }
+  }
+  if cap_scale <= 0.0 {
+    cap_scale = 1.0
+  }
+  let cap_eps = max_f64(1.0e-30, 1.0e-12 * cap_scale)
+  let cost_eps = if cost_scale > 0.0 {
+    max_f64(1.0e-30, 1.0e-12 * cost_scale)
+  } else {
+    0.0
+  }
+  (cap_scale, cap_eps, cost_scale, cost_eps)
+}
+
+///|
 /// Verifies capacity bounds, flow conservation at all intermediate nodes,
 /// source/sink balance, and objective cost parity.
 pub fn verify_flow_conservation(
@@ -149,40 +174,52 @@ pub fn verify_flow_conservation(
       "edge_flows length \{res.edge_flows.length()} != edge count \{net.orig_edges.length()}",
     )
   }
+  let (cap_scale, _, _, _) = flow_scales(net)
+  let eff_flow_tol = max_f64(
+    tol,
+    1.0e-9 * max_f64(1.0, max_f64(cap_scale, abs_f64(res.total_flow))),
+  )
   let balance = Array::make(net.num_nodes, 0.0)
   let mut cost_sum = 0.0
+  let mut abs_cost_sum = 0.0
   for i = 0; i < net.orig_edges.length(); i = i + 1 {
     let e = net.orig_edges[i]
     let f = res.edge_flows[i]
-    if f < -tol || f > e.capacity + tol {
+    if f < -eff_flow_tol || f > e.capacity + eff_flow_tol {
       raise LapError::NumericalError(
         "Edge \{i} flow \{f} violates [0, \{e.capacity}]",
       )
     }
     balance[e.from] = balance[e.from] - f
     balance[e.to] = balance[e.to] + f
-    cost_sum = cost_sum + f * e.cost
+    let term = f * e.cost
+    cost_sum = cost_sum + term
+    abs_cost_sum = abs_cost_sum + abs_f64(term)
   }
   for v = 0; v < net.num_nodes; v = v + 1 {
     if v == res.source {
-      if !approx_eq(-balance[v], res.total_flow, tol~) {
+      if !approx_eq(-balance[v], res.total_flow, tol=eff_flow_tol) {
         raise LapError::NumericalError(
           "Source net outflow \{-balance[v]} != total_flow \{res.total_flow}",
         )
       }
     } else if v == res.sink {
-      if !approx_eq(balance[v], res.total_flow, tol~) {
+      if !approx_eq(balance[v], res.total_flow, tol=eff_flow_tol) {
         raise LapError::NumericalError(
           "Sink net inflow \{balance[v]} != total_flow \{res.total_flow}",
         )
       }
-    } else if abs_f64(balance[v]) > tol {
+    } else if abs_f64(balance[v]) > eff_flow_tol {
       raise LapError::NumericalError(
         "Flow conservation violated at intermediate node \{v}: net=\{balance[v]}",
       )
     }
   }
-  if !approx_eq(cost_sum, res.total_cost, tol~) {
+  let eff_cost_tol = max_f64(
+    tol,
+    1.0e-9 * max_f64(1.0, max_f64(abs_cost_sum, abs_f64(res.total_cost))),
+  )
+  if !approx_eq(cost_sum, res.total_cost, tol=eff_cost_tol) {
     raise LapError::NumericalError(
       "Reported total_cost \{res.total_cost} != recomputed \{cost_sum}",
     )
@@ -215,20 +252,12 @@ pub fn min_cost_max_flow(
   }
   let n = net.num_nodes
   let (adj, edge_loc) = build_residual_graph(net)
-  let eps = 1.0e-12
-  let mut cost_scale = 0.0
-  for e in net.orig_edges {
-    let ac = abs_f64(e.cost)
-    if is_finite_f64(ac) && ac > cost_scale {
-      cost_scale = ac
-    }
-  }
-  let spfa_eps = if cost_scale > 0.0 { 1.0e-12 * cost_scale } else { 0.0 }
+  let (_, cap_eps, _, cost_eps) = flow_scales(net)
   let inf = pos_inf()
   let pot = Array::make(n, 0.0)
   let mut has_neg_cost = false
   for e in net.orig_edges {
-    if e.cost < 0.0 && e.capacity > eps {
+    if e.cost < 0.0 && e.capacity > cap_eps {
       has_neg_cost = true
       break
     }
@@ -256,9 +285,9 @@ pub fn min_cost_max_flow(
         )
       }
       for edge in adj[u] {
-        if edge.cap > eps {
+        if edge.cap > cap_eps {
           let nd = spfa_dist[u] + edge.cost
-          if nd < spfa_dist[edge.to] - spfa_eps {
+          if nd < spfa_dist[edge.to] - cost_eps {
             spfa_dist[edge.to] = nd
             if !in_q[edge.to] {
               relax_cnt[edge.to] = relax_cnt[edge.to] + 1
@@ -285,7 +314,7 @@ pub fn min_cost_max_flow(
   let prev_e = Array::make(n, -1)
   let mut total_flow = 0.0
   let mut total_cost = 0.0
-  while total_flow + eps < limit {
+  while total_flow + cap_eps < limit {
     for i = 0; i < n; i = i + 1 {
       dist[i] = inf
       prev_v[i] = -1
@@ -299,20 +328,20 @@ pub fn min_cost_max_flow(
       match popped {
         None => break
         Some((d, u)) => {
-          if d > dist[u] + 1.0e-12 {
+          if d > dist[u] + cost_eps {
             continue
           }
           let pu = pot[u]
           let list = adj[u]
           for idx = 0; idx < list.length(); idx = idx + 1 {
             let edge = list[idx]
-            if edge.cap > eps {
+            if edge.cap > cap_eps {
               let mut rc = edge.cost + pu - pot[edge.to]
               if rc < 0.0 {
                 rc = 0.0
               }
               let nd = d + rc
-              if nd < dist[edge.to] - 1.0e-12 {
+              if nd < dist[edge.to] - cost_eps {
                 dist[edge.to] = nd
                 prev_v[edge.to] = u
                 prev_e[edge.to] = idx
@@ -342,7 +371,7 @@ pub fn min_cost_max_flow(
       }
       cur = u
     }
-    if push_flow <= eps {
+    if push_flow <= cap_eps {
       break
     }
     let mut path_cost = 0.0
@@ -363,7 +392,7 @@ pub fn min_cost_max_flow(
   for i = 0; i < net.orig_edges.length(); i = i + 1 {
     let (u, idx) = edge_loc[i]
     let f = net.orig_edges[i].capacity - adj[u][idx].cap
-    edge_flows.push(if abs_f64(f) <= eps { 0.0 } else { f })
+    edge_flows.push(if abs_f64(f) <= cap_eps { 0.0 } else { f })
   }
   { total_flow, total_cost, edge_flows, source, sink, }
 }
@@ -393,7 +422,7 @@ pub fn min_cut(
       }
     }
   }
-  let eps = 1.0e-12
+  let (_, eps, _, _) = flow_scales(net)
   let vis = Array::make(n, false)
   let q = [source]
   vis[source] = true

@@ -115,7 +115,8 @@ pub fn linear_sum_assignment(
         net.add_edge(w_r + c, t, 1.0, 0.0)
       }
       let flow = min_cost_max_flow(net, s, t)
-      if flow.total_flow < w_r.to_double() - 1.0e-7 {
+      let cap_eps = max_f64(1.0e-7, 1.0e-9 * w_r.to_double())
+      if flow.total_flow < w_r.to_double() - cap_eps {
         raise LapError::Infeasible("No feasible full assignment in FlowSsp LAP")
       }
       let pairs : Array[(Int32, Int32)] = []

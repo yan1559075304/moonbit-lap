@@ -234,7 +234,7 @@ pub fn compute_assignment_margins(
         } else {
           alt.total_cost - opt.total_cost
         }
-        let margin = if diff < 0.0 && diff > -1.0e-12 { 0.0 } else { diff }
+        let margin = if diff < 0.0 { 0.0 } else { diff }
         margins.push({
           row: r,
           col: c,

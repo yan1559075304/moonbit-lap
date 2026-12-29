@@ -74,3 +74,43 @@ test "Hungarian randomized parity with JV + DualCertificate across 60 matrices" 
     }
   }
 }
+
+///|
+test "Scale-adaptive tolerances: 1e9 large costs certify cleanly and 1e-9 tiny costs match across all 4 LAP solvers" {
+  let base = @lap.make_random_cost_matrix(
+    12,
+    16,
+    low=-5.0,
+    high=15.0,
+    seed=314159UL,
+  )
+  // 1e9 scale
+  let large = @lap.CostMatrix::zeros(12, 16)
+  // 1e-9 scale
+  let tiny = @lap.CostMatrix::zeros(12, 16)
+  for r = 0; r < 12; r = r + 1 {
+    for c = 0; c < 16; c = c + 1 {
+      let v = base.get(r, c)
+      large.set(r, c, v * 1.0e9)
+      tiny.set(r, c, v * 1.0e-9)
+    }
+  }
+  let j_large = @lap.jv_solve(large)
+  let h_large = @lap.hungarian_solve(large)
+  let cert_h_large = @lap.verify_duality(large, h_large)
+  let cert_j_large = @lap.verify_duality(large, j_large)
+  assert_true(cert_h_large.certified)
+  assert_true(cert_j_large.certified)
+  assert_true(
+    @lap.approx_eq(j_large.total_cost, h_large.total_cost, tol=1.0e-3),
+  )
+
+  let j_tiny = @lap.linear_sum_assignment(tiny, solver=JonkerVolgenant)
+  let h_tiny = @lap.linear_sum_assignment(tiny, solver=KuhnMunkres)
+  let s_tiny = @lap.linear_sum_assignment(tiny, solver=SparseSap)
+  let f_tiny = @lap.linear_sum_assignment(tiny, solver=FlowSsp)
+  assert_true(@lap.verify_duality(tiny, h_tiny, tol=1.0e-18).certified)
+  assert_true(@lap.approx_eq(j_tiny.total_cost, h_tiny.total_cost, tol=1.0e-18))
+  assert_true(@lap.approx_eq(j_tiny.total_cost, s_tiny.total_cost, tol=1.0e-18))
+  assert_true(@lap.approx_eq(j_tiny.total_cost, f_tiny.total_cost, tol=1.0e-18))
+}

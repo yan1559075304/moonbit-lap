@@ -44,6 +44,17 @@ pub fn verify_general_matching(
       "Cardinality mismatch: mate pairs=\{card}, reported=\{res.cardinality}, edges=\{res.matched_edges.length()}",
     )
   }
+  let mut max_abs_w = 0.0
+  for e in edges {
+    let aw = abs_f64(e.weight)
+    if is_finite_f64(aw) && aw > max_abs_w {
+      max_abs_w = aw
+    }
+  }
+  let eff_tol = max_f64(
+    tol,
+    1.0e-9 * max_abs_w * max_f64(1.0, card.to_double()),
+  )
   let mut total = 0.0
   for me in res.matched_edges {
     if res.mate[me.u] != me.v {
@@ -61,14 +72,14 @@ pub fn verify_general_matching(
         }
       }
     }
-    if !found || !approx_eq(best_w, me.weight, tol~) {
+    if !found || !approx_eq(best_w, me.weight, tol=eff_tol) {
       raise LapError::NumericalError(
         "Matched edge (\{me.u}, \{me.v}) weight \{me.weight} does not match input graph",
       )
     }
     total = total + me.weight
   }
-  if !approx_eq(total, res.total_weight, tol~) {
+  if !approx_eq(total, res.total_weight, tol=eff_tol) {
     raise LapError::NumericalError(
       "Total weight \{res.total_weight} != sum of matched edges \{total}",
     )
@@ -177,7 +188,11 @@ pub fn blossom_max_weight_matching(
       max_cardinality,
     }
   }
-  let eps = 1.0e-10 * (if max_weight > 1.0 { max_weight } else { 1.0 })
+  let eps = if max_weight > 0.0 {
+    max_f64(1.0e-30, 1.0e-10 * max_weight)
+  } else {
+    1.0e-10
+  }
   let n2 = 2 * n
   let endpoint : Array[Int32] = Array::make(2 * nedge, 0)
   let neighbend : Array[Array[Int32]] = Array::makei(n, fn(_) { [] })

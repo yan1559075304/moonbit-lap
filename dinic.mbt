@@ -61,7 +61,16 @@ fn run_dinic_core(
   validate_source_sink(net, source, sink)
   let n = net.num_nodes
   let (adj, edge_loc) = build_dinic_residual(net)
-  let eps = 1.0e-12
+  let mut cap_scale = 0.0
+  for e in net.orig_edges {
+    if is_finite_f64(e.capacity) && e.capacity > cap_scale {
+      cap_scale = e.capacity
+    }
+  }
+  if cap_scale <= 0.0 {
+    cap_scale = 1.0
+  }
+  let eps = max_f64(1.0e-30, 1.0e-12 * cap_scale)
   let level = Array::make(n, -1)
   let iter = Array::make(n, 0)
   let queue : Array[Int32] = []
@@ -248,7 +257,16 @@ pub fn dinic_min_cut(
 ) -> (Double, Array[Bool], Array[DirectedEdge]) raise LapError {
   let (res, adj, _) = run_dinic_core(net, source, sink)
   let n = net.num_nodes
-  let eps = 1.0e-12
+  let mut cap_scale = 0.0
+  for e in net.orig_edges {
+    if is_finite_f64(e.capacity) && e.capacity > cap_scale {
+      cap_scale = e.capacity
+    }
+  }
+  if cap_scale <= 0.0 {
+    cap_scale = 1.0
+  }
+  let eps = max_f64(1.0e-30, 1.0e-12 * cap_scale)
   let s_side_mask = Array::make(n, false)
   let queue = [source]
   s_side_mask[source] = true
@@ -330,12 +348,13 @@ pub fn verify_min_cut_theorem(
     }
     cut_cap = cut_cap + ce.capacity
   }
-  if !approx_eq(cut_cap, expected_cap, tol~) {
+  let eff_tol = max_f64(tol, 1.0e-9 * max_f64(1.0, max_flow))
+  if !approx_eq(cut_cap, expected_cap, tol=eff_tol) {
     raise LapError::NumericalError(
       "Cut edge capacity sum \{cut_cap} != crossing capacity \{expected_cap}",
     )
   }
-  if !approx_eq(cut_cap, max_flow, tol~) {
+  if !approx_eq(cut_cap, max_flow, tol=eff_tol) {
     raise LapError::NumericalError(
       "Max-Flow Min-Cut theorem violated: max_flow=\{max_flow}, cut_capacity=\{cut_cap}",
     )
