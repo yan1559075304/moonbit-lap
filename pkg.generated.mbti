@@ -12,13 +12,27 @@ pub fn approx_eq(Double, Double, tol? : Double) -> Bool
 
 pub fn assignment_cost(CostMatrix, Array[Int32], Array[Int32]) -> Double raise LapError
 
+pub fn bipartite_konig_cover(SparseBipartiteGraph) -> KonigCoverResult raise LapError
+
+pub fn bipartite_min_vertex_cover(SparseBipartiteGraph) -> KonigCoverResult raise LapError
+
 pub fn blossom_max_cardinality_matching(Int32, Array[(Int32, Int32)]) -> GeneralMatchingResult raise LapError
 
 pub fn blossom_max_weight_matching(Int32, Array[Edge], max_cardinality? : Bool) -> GeneralMatchingResult raise LapError
 
 pub fn compute_assignment_margins(CostMatrix, maximize? : Bool) -> Array[AssignmentMargin] raise LapError
 
+pub fn dinic_bipartite_matching(SparseBipartiteGraph) -> BipartiteMatchingResult raise LapError
+
+pub fn dinic_max_flow(FlowNetwork, Int32, Int32) -> MinCostFlowResult raise LapError
+
+pub fn dinic_max_flow_with_diagnostics(FlowNetwork, Int32, Int32) -> (MinCostFlowResult, DinicDiagnostics) raise LapError
+
+pub fn dinic_min_cut(FlowNetwork, Int32, Int32) -> (Double, Array[Bool], Array[DirectedEdge]) raise LapError
+
 pub fn earth_movers_distance(Array[Double], Array[Double], CostMatrix, normalize? : Bool) -> EmdResult raise LapError
+
+pub fn export_assignment_html(CostMatrix, AssignmentResult, title? : String, cert? : DualCertificate?) -> String raise LapError
 
 pub fn export_assignment_svg(CostMatrix, AssignmentResult, title? : String, cell_size? : Int32) -> String raise LapError
 
@@ -40,6 +54,8 @@ pub fn format_dimacs_edges(Int32, Array[Edge], one_indexed? : Bool) -> String
 
 pub fn format_dimacs_flow(FlowNetwork, Int32, Int32, one_indexed? : Bool) -> String
 
+pub fn format_dinic_min_cut_json(Int32, Int32, Double, Array[Bool], Array[DirectedEdge]) -> String
+
 pub fn format_emd_json(EmdResult) -> String
 
 pub fn format_error(LapError) -> String
@@ -50,11 +66,15 @@ pub fn format_general_matching_json(GeneralMatchingResult) -> String
 
 pub fn format_kbest_json(Array[KBestResult]) -> String
 
+pub fn format_konig_cover_json(KonigCoverResult) -> String
+
 pub fn format_sinkhorn_json(SinkhornResult) -> String
 
 pub fn format_vector_csv(Array[Double]) -> String
 
 pub fn hopcroft_karp(SparseBipartiteGraph) -> BipartiteMatchingResult
+
+pub fn html_escape(String) -> String
 
 pub fn hungarian_solve(CostMatrix, maximize? : Bool) -> AssignmentResult raise LapError
 
@@ -75,6 +95,8 @@ pub fn make_layered_flow_network(Int32, Int32, seed? : UInt64) -> (FlowNetwork, 
 pub fn make_metric_assignment_problem(Int32, dim? : Int32, seed? : UInt64) -> CostMatrix raise LapError
 
 pub fn[T] make_min_heap() -> MinHeap[T]
+
+pub fn make_multi_terminal_flow_network(Int32, Array[DirectedEdge], Array[(Int32, Double)], Array[(Int32, Double)]) -> (FlowNetwork, Int32, Int32) raise LapError
 
 pub fn make_ot_problem(Int32, Int32, dim? : Int32, seed? : UInt64) -> (Array[Double], Array[Double], CostMatrix) raise LapError
 
@@ -97,6 +119,8 @@ pub fn maximum_bipartite_matching(SparseBipartiteGraph) -> BipartiteMatchingResu
 pub fn min_cost_max_flow(FlowNetwork, Int32, Int32, flow_limit? : Double?) -> MinCostFlowResult raise LapError
 
 pub fn min_cut(FlowNetwork, Int32, Int32) -> MinCutResult raise LapError
+
+pub fn min_cut_dinic(FlowNetwork, Int32, Int32) -> (Double, Array[Bool], Array[DirectedEdge]) raise LapError
 
 pub fn min_f64(Double, Double) -> Double
 
@@ -167,6 +191,10 @@ pub fn verify_duality(CostMatrix, AssignmentResult, tol? : Double) -> DualCertif
 pub fn verify_flow_conservation(FlowNetwork, MinCostFlowResult, tol? : Double) -> Unit raise LapError
 
 pub fn verify_general_matching(Int32, Array[Edge], GeneralMatchingResult, tol? : Double) -> Unit raise LapError
+
+pub fn verify_konig_cover(SparseBipartiteGraph, KonigCoverResult) -> Unit raise LapError
+
+pub fn verify_min_cut_theorem(FlowNetwork, Int32, Int32, Double, Array[Bool], Array[DirectedEdge], tol? : Double) -> Unit raise LapError
 
 pub fn wasserstein_1d(Array[Double], Array[Double], u_weights? : Array[Double]?, v_weights? : Array[Double]?) -> Double raise LapError
 
@@ -263,6 +291,15 @@ pub fn CostMatrix::validate_no_nan(Self) -> Unit raise LapError
 pub fn CostMatrix::zeros(Int32, Int32) -> Self raise LapError
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DinicDiagnostics {
+  total_flow : Double
+  phases : Int32
+  augmentations : Int32
+  reachable_from_source : Int32
+  saturated_edge_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DirectedEdge {
   from : Int32
   to : Int32
@@ -318,6 +355,20 @@ pub(all) struct GeneralMatchingResult {
 pub(all) struct KBestResult {
   rank : Int32
   assignment : AssignmentResult
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KonigCoverResult {
+  left_cover : Array[Int32]
+  right_cover : Array[Int32]
+  left_independent_set : Array[Int32]
+  right_independent_set : Array[Int32]
+  cover_size : Int32
+  independent_set_size : Int32
+  matching_cardinality : Int32
+  matched_left : Array[Int32]
+  matched_right : Array[Int32]
+  verified : Bool
 }
 
 pub struct LapRng {

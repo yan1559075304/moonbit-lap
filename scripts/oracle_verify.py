@@ -2,7 +2,7 @@
 """
 End-to-end Python NumPy/SciPy oracle verification suite for moonbit-lap (liufenyi/lap).
 
-Covers 24 rigorous cross-checks against SciPy, NumPy, and exact bitmask DP:
+Covers 26 rigorous cross-checks against SciPy, NumPy, and exact bitmask DP:
   1-6.   Jonker-Volgenant dense LAP vs scipy.optimize.linear_sum_assignment
          (square, wide, tall, maximize, negative weights, +inf forbidden entries)
   7-9.   Kuhn-Munkres (Hungarian) vs SciPy + independent external primal-dual certificate check
@@ -15,12 +15,16 @@ Covers 24 rigorous cross-checks against SciPy, NumPy, and exact bitmask DP:
   22.    1D Wasserstein-1 distance vs scipy.stats.wasserstein_distance
   23.    NumPy .npy C-order & Fortran-order bidirectional round-trip (f8, f4, i4, +inf)
   24.    SVG XML validity & deterministic benchmark JSON verification
+  25.    Dinic maxflow & mincut vs scipy.sparse.csgraph.maximum_flow + König bipartite min vertex cover
+         vs scipy.sparse.csgraph.maximum_bipartite_matching & 100% edge coverage
+  26.    Interactive HTML5 Assignment Explorer (--html) structure, XSS escaping, & telemetry parity
 """
 
 from __future__ import annotations
 
 import itertools
 import json
+import re
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
@@ -31,6 +35,7 @@ from scipy.optimize import linear_sum_assignment, linprog
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import (
     maximum_bipartite_matching,
+    maximum_flow,
     min_weight_full_bipartite_matching,
 )
 from scipy.stats import wasserstein_distance
@@ -568,7 +573,154 @@ def main() -> None:
         assert len(bench_rep["cases"]) == 8
         print("[PASS] Case 24: SVG XML validity & deterministic benchmark suite JSON")
 
-    print("\nALL 24 ORACLE VERIFICATION CASES PASSED!")
+        # 25. Dinic max-flow & min-cut vs SciPy maximum_flow + König min vertex cover vs SciPy maximum_bipartite_matching
+        n_dinic = 22
+        cap_mat = np.zeros((n_dinic, n_dinic), dtype=np.int64)
+        dinic_edges: list[tuple[int, int, float, float]] = []
+        for u in range(n_dinic - 1):
+            for v in range(1, n_dinic):
+                if u != v and v != 0 and u != n_dinic - 1 and rng.random() < 0.34:
+                    cap = int(rng.integers(1, 35))
+                    cap_mat[u, v] = cap
+                    dinic_edges.append((u, v, float(cap), 0.0))
+        write_dimacs_flow(td / "dinic_net.dimacs", n_dinic, 0, n_dinic - 1, dinic_edges)
+        run_cli(
+            cli,
+            [
+                "maxflow",
+                "--in", str(td / "dinic_net.dimacs"),
+                "--source", "0",
+                "--sink", str(n_dinic - 1),
+                "--out", str(td / "dinic_mf.json"),
+            ],
+        )
+        run_cli(
+            cli,
+            [
+                "mincut",
+                "--in", str(td / "dinic_net.dimacs"),
+                "--source", "0",
+                "--sink", str(n_dinic - 1),
+                "--out", str(td / "dinic_mc.json"),
+            ],
+        )
+        mf_rep = json.loads((td / "dinic_mf.json").read_text(encoding="utf-8"))
+        mc_rep = json.loads((td / "dinic_mc.json").read_text(encoding="utf-8"))
+        sc_mf = maximum_flow(csr_matrix(cap_mat), 0, n_dinic - 1)
+        assert abs(mf_rep["total_flow"] - float(sc_mf.flow_value)) <= 1e-7
+        assert abs(mc_rep["max_flow"] - float(sc_mf.flow_value)) <= 1e-7
+        assert abs(mc_rep["cut_capacity"] - float(sc_mf.flow_value)) <= 1e-7
+        s_mask = mc_rep["s_side_mask"]
+        assert len(s_mask) == n_dinic and s_mask[0] is True and s_mask[n_dinic - 1] is False
+        recomputed_cut_cap = sum(
+            cap for u, v, cap, _ in dinic_edges if s_mask[u] and not s_mask[v]
+        )
+        assert abs(recomputed_cut_cap - float(sc_mf.flow_value)) <= 1e-7
+        assert abs(sum(e["capacity"] for e in mc_rep["cut_edges"]) - float(sc_mf.flow_value)) <= 1e-7
+
+        # Also verify CSV capacity matrix input for mincut
+        csv_cap_lines = [",".join(str(int(cap_mat[r, c])) for c in range(n_dinic)) for r in range(n_dinic)]
+        (td / "dinic_net.csv").write_text("\n".join(csv_cap_lines) + "\n", encoding="utf-8")
+        run_cli(
+            cli,
+            [
+                "mincut",
+                "--in", str(td / "dinic_net.csv"),
+                "--source", "0",
+                "--sink", str(n_dinic - 1),
+                "--out", str(td / "dinic_mc_csv.json"),
+            ],
+        )
+        mc_csv_rep = json.loads((td / "dinic_mc_csv.json").read_text(encoding="utf-8"))
+        assert abs(mc_csv_rep["cut_capacity"] - float(sc_mf.flow_value)) <= 1e-7
+
+        # König minimum vertex cover + independent set vs SciPy maximum_bipartite_matching
+        kl, kr = 45, 58
+        k_edges: list[tuple[int, int, float]] = []
+        k_dense = np.zeros((kl, kr), dtype=float)
+        k_seen = set()
+        for u in range(kl):
+            deg = int(rng.integers(0, 5))
+            for _ in range(deg):
+                v = int(rng.integers(0, kr))
+                if (u, v) not in k_seen:
+                    k_seen.add((u, v))
+                    k_edges.append((u, v, 1.0))
+                    k_dense[u, v] = 1.0
+        write_dimacs_bipartite(td / "konig.dimacs", kl, kr, k_edges)
+        run_cli(cli, ["konig", "--in", str(td / "konig.dimacs"), "--out", str(td / "konig.json")])
+        konig_rep = json.loads((td / "konig.json").read_text(encoding="utf-8"))
+        sc_k_match = maximum_bipartite_matching(csr_matrix(k_dense), perm_type="column")
+        sc_k_card = int(np.sum(sc_k_match >= 0))
+        assert konig_rep["matching_cardinality"] == sc_k_card
+        assert konig_rep["cover_size"] == sc_k_card
+        assert konig_rep["cover_size"] + konig_rep["independent_set_size"] == kl + kr
+        assert konig_rep["verified"] is True
+        l_cov = set(konig_rep["left_cover"])
+        r_cov = set(konig_rep["right_cover"])
+        l_ind = set(konig_rep["left_independent_set"])
+        r_ind = set(konig_rep["right_independent_set"])
+        assert l_cov.isdisjoint(l_ind) and (l_cov | l_ind) == set(range(kl))
+        assert r_cov.isdisjoint(r_ind) and (r_cov | r_ind) == set(range(kr))
+        for u, v, _ in k_edges:
+            assert (u in l_cov) or (v in r_cov), f"Uncovered edge ({u}, {v})"
+            assert not (u in l_ind and v in r_ind), f"Independent set has edge ({u}, {v})"
+        print("[PASS] Case 25: Dinic max-flow/min-cut == SciPy maximum_flow & König vertex cover == SciPy matching + 100% edge cover")
+
+        # 26. Interactive HTML5 Assignment Explorer (--html) structure, XSS safety, & telemetry parity
+        c_html = rng.uniform(-12.0, 35.0, (7, 9))
+        c_html[1, 3] = np.inf
+        c_html[4, 6] = np.inf
+        np.save(td / "html_cost.npy", c_html)
+        evil_title = "Oracle <XSS> & \"Explorer\" </script>"
+        run_cli(
+            cli,
+            [
+                "hungarian",
+                "--in", str(td / "html_cost.npy"),
+                "--html", str(td / "explorer.html"),
+                "--report", str(td / "html_rep.json"),
+                "--title", evil_title,
+            ],
+        )
+        html_text = (td / "explorer.html").read_text(encoding="utf-8")
+        rep_html = json.loads((td / "html_rep.json").read_text(encoding="utf-8"))
+        assert "<!DOCTYPE html>" in html_text
+        assert '<table class="heatmap" id="heatmap-grid">' in html_text
+        assert '<svg id="bipartite-svg"' in html_text
+        assert 'id="toggle-optimal"' in html_text
+        assert 'id="toggle-reduced"' in html_text
+        assert 'id="cell-inspector"' in html_text
+        assert "<XSS>" not in html_text
+        assert "&lt;XSS&gt;" in html_text
+        assert "</script><script>" not in html_text
+        m_json = re.search(
+            r'<script id="lap-explorer-data" type="application/json">\s*(.*?)\s*</script>',
+            html_text,
+            re.DOTALL,
+        )
+        assert m_json is not None, "Embedded lap-explorer-data JSON block missing"
+        emb = json.loads(m_json.group(1))
+        assert emb["rows"] == 7 and emb["cols"] == 9
+        assert emb["row_ind"] == rep_html["row_ind"]
+        assert emb["col_ind"] == rep_html["col_ind"]
+        assert abs(emb["total_cost"] - rep_html["total_cost"]) <= 1e-8
+        assert emb["matrix"][1][3] is None and emb["matrix"][4][6] is None
+        tel = emb["telemetry"]
+        assert tel["duals_available"] is True
+        assert tel["certified"] is True
+        assert abs(tel["duality_gap"]) <= 1e-7
+        assert abs(tel["primal_objective"] - tel["dual_objective"]) <= 1e-7
+        assert tel["max_dual_violation"] <= 1e-7
+        assert tel["max_complementary_gap"] <= 1e-7
+        assert tel["finite_edges"] == 61 and tel["forbidden_edges"] == 2
+        # Verify demo --html also works cleanly
+        run_cli(cli, ["demo", "--html", str(td / "demo.html")])
+        demo_html = (td / "demo.html").read_text(encoding="utf-8")
+        assert "<!DOCTYPE html>" in demo_html and 'id="lap-explorer-data"' in demo_html
+        print("[PASS] Case 26: Interactive HTML5 Explorer (--html) structure, XSS safety & telemetry parity")
+
+    print("\nALL 26 ORACLE VERIFICATION CASES PASSED!")
 
 
 if __name__ == "__main__":
