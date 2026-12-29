@@ -1,0 +1,393 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "liufenyi/lap"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn abs_f64(Double) -> Double
+
+pub fn approx_eq(Double, Double, tol? : Double) -> Bool
+
+pub fn assignment_cost(CostMatrix, Array[Int32], Array[Int32]) -> Double raise LapError
+
+pub fn blossom_max_cardinality_matching(Int32, Array[(Int32, Int32)]) -> GeneralMatchingResult raise LapError
+
+pub fn blossom_max_weight_matching(Int32, Array[Edge], max_cardinality? : Bool) -> GeneralMatchingResult raise LapError
+
+pub fn compute_assignment_margins(CostMatrix, maximize? : Bool) -> Array[AssignmentMargin] raise LapError
+
+pub fn earth_movers_distance(Array[Double], Array[Double], CostMatrix, normalize? : Bool) -> EmdResult raise LapError
+
+pub fn export_assignment_svg(CostMatrix, AssignmentResult, title? : String, cell_size? : Int32) -> String raise LapError
+
+pub fn export_bipartite_svg(SparseBipartiteGraph, BipartiteMatchingResult, title? : String, width? : Int32, height? : Int32) -> String
+
+pub fn export_graph_matching_svg(Int32, Array[Edge], GeneralMatchingResult, title? : String, width? : Int32, height? : Int32) -> String
+
+pub fn format_assignment_json(AssignmentResult, cert? : DualCertificate?) -> String
+
+pub fn format_benchmark_json(BenchmarkSuiteReport) -> String
+
+pub fn format_benchmark_text(BenchmarkSuiteReport) -> String
+
+pub fn format_bipartite_matching_json(BipartiteMatchingResult) -> String
+
+pub fn format_cost_csv(CostMatrix, header? : Array[String]?) -> String raise LapError
+
+pub fn format_dimacs_edges(Int32, Array[Edge], one_indexed? : Bool) -> String
+
+pub fn format_dimacs_flow(FlowNetwork, Int32, Int32, one_indexed? : Bool) -> String
+
+pub fn format_emd_json(EmdResult) -> String
+
+pub fn format_error(LapError) -> String
+
+pub fn format_flow_json(MinCostFlowResult) -> String
+
+pub fn format_general_matching_json(GeneralMatchingResult) -> String
+
+pub fn format_kbest_json(Array[KBestResult]) -> String
+
+pub fn format_sinkhorn_json(SinkhornResult) -> String
+
+pub fn format_vector_csv(Array[Double]) -> String
+
+pub fn hopcroft_karp(SparseBipartiteGraph) -> BipartiteMatchingResult
+
+pub fn hungarian_solve(CostMatrix, maximize? : Bool) -> AssignmentResult raise LapError
+
+pub fn is_finite_f64(Double) -> Bool
+
+pub fn is_nan_f64(Double) -> Bool
+
+pub fn jv_solve(CostMatrix, maximize? : Bool) -> AssignmentResult raise LapError
+
+pub fn k_best_assignments(CostMatrix, Int32, maximize? : Bool) -> Array[KBestResult] raise LapError
+
+pub fn library_version() -> String
+
+pub fn linear_sum_assignment(CostMatrix, maximize? : Bool, solver? : LapSolver) -> AssignmentResult raise LapError
+
+pub fn make_layered_flow_network(Int32, Int32, seed? : UInt64) -> (FlowNetwork, Int32, Int32) raise LapError
+
+pub fn make_metric_assignment_problem(Int32, dim? : Int32, seed? : UInt64) -> CostMatrix raise LapError
+
+pub fn[T] make_min_heap() -> MinHeap[T]
+
+pub fn make_ot_problem(Int32, Int32, dim? : Int32, seed? : UInt64) -> (Array[Double], Array[Double], CostMatrix) raise LapError
+
+pub fn make_random_cost_matrix(Int32, Int32, low? : Double, high? : Double, forbid_prob? : Double, seed? : UInt64) -> CostMatrix raise LapError
+
+pub fn make_random_general_graph(Int32, edge_prob? : Double, min_w? : Double, max_w? : Double, seed? : UInt64) -> Array[Edge] raise LapError
+
+pub fn make_sparse_bipartite_benchmark(Int32, Int32, degree? : Int32, seed? : UInt64) -> SparseBipartiteGraph raise LapError
+
+pub fn max_cardinality_matching(Int32, Array[(Int32, Int32)]) -> GeneralMatchingResult raise LapError
+
+pub fn max_f64(Double, Double) -> Double
+
+pub fn max_flow_dinic(FlowNetwork, Int32, Int32) -> MinCostFlowResult raise LapError
+
+pub fn max_weight_matching(Int32, Array[Edge], max_cardinality? : Bool) -> GeneralMatchingResult raise LapError
+
+pub fn maximum_bipartite_matching(SparseBipartiteGraph) -> BipartiteMatchingResult
+
+pub fn min_cost_max_flow(FlowNetwork, Int32, Int32, flow_limit? : Double?) -> MinCostFlowResult raise LapError
+
+pub fn min_cut(FlowNetwork, Int32, Int32) -> MinCutResult raise LapError
+
+pub fn min_f64(Double, Double) -> Double
+
+pub fn[T] min_heap_is_empty(MinHeap[T]) -> Bool
+
+pub fn[T] min_heap_len(MinHeap[T]) -> Int32
+
+pub fn[T] min_heap_pop(MinHeap[T]) -> (Double, T)?
+
+pub fn[T] min_heap_push(MinHeap[T], Double, T) -> Unit
+
+pub fn min_weight_full_bipartite_matching(SparseBipartiteGraph, maximize? : Bool) -> BipartiteMatchingResult raise LapError
+
+pub fn minimum_vertex_cover_bipartite(SparseBipartiteGraph) -> BipartiteVertexCover
+
+pub fn murty_k_best(CostMatrix, Int32, maximize? : Bool) -> Array[KBestResult] raise LapError
+
+pub fn neg_inf() -> Double
+
+pub fn optimal_transport_emd(Array[Double], Array[Double], CostMatrix, normalize? : Bool) -> EmdResult raise LapError
+
+pub fn optimal_transport_sinkhorn(Array[Double], Array[Double], CostMatrix, reg? : Double, max_iter? : Int32, tol? : Double, normalize? : Bool) -> SinkhornResult raise LapError
+
+pub fn pairwise_cost_matrix(CostMatrix, CostMatrix, squared? : Bool) -> CostMatrix raise LapError
+
+pub fn parse_cost_csv(String, has_header? : Bool) -> CostMatrix raise LapError
+
+pub fn parse_dimacs_bipartite(String, one_indexed? : Bool) -> SparseBipartiteGraph raise LapError
+
+pub fn parse_dimacs_edges(String, one_indexed? : Bool) -> (Int32, Array[Edge]) raise LapError
+
+pub fn parse_dimacs_flow(String, one_indexed? : Bool) -> (FlowNetwork, Int32, Int32) raise LapError
+
+pub fn parse_npy_1d(Bytes) -> Array[Double] raise LapError
+
+pub fn parse_npy_2d(Bytes) -> CostMatrix raise LapError
+
+pub fn parse_vector_csv(String) -> Array[Double] raise LapError
+
+pub fn pos_inf() -> Double
+
+pub fn run_benchmark_suite(seed? : UInt64) -> BenchmarkSuiteReport raise LapError
+
+pub fn serialize_npy_1d(Array[Double]) -> Bytes raise LapError
+
+pub fn serialize_npy_2d(CostMatrix, fortran_order? : Bool) -> Bytes raise LapError
+
+pub fn[T] shuffle_array(LapRng, Array[T]) -> Unit
+
+pub fn sinkhorn_divergence(Array[Double], Array[Double], CostMatrix, CostMatrix, CostMatrix, reg? : Double, max_iter? : Int32, tol? : Double, normalize? : Bool) -> Double raise LapError
+
+pub fn sinkhorn_knopp(Array[Double], Array[Double], CostMatrix, reg? : Double, max_iter? : Int32, tol? : Double, normalize? : Bool) -> SinkhornResult raise LapError
+
+pub fn solve_max_flow(FlowNetwork, Int32, Int32) -> MinCostFlowResult raise LapError
+
+pub fn solve_min_cost_max_flow(FlowNetwork, Int32, Int32, flow_limit? : Double?) -> MinCostFlowResult raise LapError
+
+pub fn solve_min_cut(FlowNetwork, Int32, Int32) -> MinCutResult raise LapError
+
+pub fn sparse_min_cost_assignment(SparseBipartiteGraph, maximize? : Bool) -> BipartiteMatchingResult raise LapError
+
+pub fn supported_solvers() -> Array[String]
+
+pub fn verify_assignment_valid(CostMatrix, AssignmentResult, tol? : Double) -> Unit raise LapError
+
+pub fn verify_duality(CostMatrix, AssignmentResult, tol? : Double) -> DualCertificate raise LapError
+
+pub fn verify_flow_conservation(FlowNetwork, MinCostFlowResult, tol? : Double) -> Unit raise LapError
+
+pub fn verify_general_matching(Int32, Array[Edge], GeneralMatchingResult, tol? : Double) -> Unit raise LapError
+
+pub fn wasserstein_1d(Array[Double], Array[Double], u_weights? : Array[Double]?, v_weights? : Array[Double]?) -> Double raise LapError
+
+pub fn wasserstein_distance_1d(Array[Double], Array[Double], u_weights? : Array[Double]?, v_weights? : Array[Double]?) -> Double raise LapError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror LapError {
+  InvalidShape(String)
+  InvalidParameter(String)
+  Infeasible(String)
+  NumericalError(String)
+  IoError(String)
+  UnsupportedFormat(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AssignmentMargin {
+  row : Int32
+  col : Int32
+  edge_cost : Double
+  optimal_cost : Double
+  replacement_cost : Double
+  margin : Double
+  essential : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AssignmentResult {
+  row_ind : Array[Int32]
+  col_ind : Array[Int32]
+  total_cost : Double
+  u : Array[Double]
+  v : Array[Double]
+  maximize : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BenchmarkCaseResult {
+  name : String
+  algorithm : String
+  problem_size : String
+  objective : Double
+  verified : Bool
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BenchmarkSuiteReport {
+  seed : UInt64
+  cases : Array[BenchmarkCaseResult]
+  all_verified : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BipartiteMatchingResult {
+  left_ind : Array[Int32]
+  right_ind : Array[Int32]
+  cardinality : Int32
+  total_weight : Double
+  is_perfect_left : Bool
+  is_perfect_right : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BipartiteVertexCover {
+  left_cover : Array[Int32]
+  right_cover : Array[Int32]
+  size : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CostMatrix {
+  rows : Int32
+  cols : Int32
+  data : Array[Double]
+}
+pub fn CostMatrix::clone(Self) -> Self
+pub fn CostMatrix::col_slice(Self, Int32) -> Array[Double]
+pub fn CostMatrix::filled(Int32, Int32, Double) -> Self raise LapError
+pub fn CostMatrix::format_table(Self) -> String
+pub fn CostMatrix::from_flat(Int32, Int32, Array[Double]) -> Self raise LapError
+pub fn CostMatrix::from_rows(Array[Array[Double]]) -> Self raise LapError
+pub fn CostMatrix::get(Self, Int32, Int32) -> Double
+pub fn CostMatrix::identity(Int32, diag? : Double, off_diag? : Double) -> Self raise LapError
+pub fn CostMatrix::new(Int32, Int32, Array[Double]) -> Self raise LapError
+pub fn CostMatrix::row_slice(Self, Int32) -> Array[Double]
+pub fn CostMatrix::set(Self, Int32, Int32, Double) -> Unit
+pub fn CostMatrix::submatrix(Self, Array[Int32], Array[Int32]) -> Self raise LapError
+pub fn CostMatrix::transpose(Self) -> Self
+pub fn CostMatrix::validate_finite(Self) -> Unit raise LapError
+pub fn CostMatrix::validate_no_nan(Self) -> Unit raise LapError
+pub fn CostMatrix::zeros(Int32, Int32) -> Self raise LapError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DirectedEdge {
+  from : Int32
+  to : Int32
+  capacity : Double
+  cost : Double
+}
+pub fn DirectedEdge::new(Int32, Int32, Double, Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DualCertificate {
+  primal_objective : Double
+  dual_objective : Double
+  duality_gap : Double
+  max_dual_violation : Double
+  max_complementary_gap : Double
+  certified : Bool
+  maximize : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Edge {
+  u : Int32
+  v : Int32
+  weight : Double
+}
+pub fn Edge::new(Int32, Int32, Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EmdResult {
+  plan : CostMatrix
+  total_cost : Double
+  total_mass : Double
+}
+
+pub struct FlowNetwork {
+  num_nodes : Int32
+  orig_edges : Array[DirectedEdge]
+}
+pub fn FlowNetwork::add_edge(Self, Int32, Int32, Double, Double) -> Unit raise LapError
+pub fn FlowNetwork::from_edges(Int32, Array[DirectedEdge]) -> Self raise LapError
+pub fn FlowNetwork::new(Int32) -> Self raise LapError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GeneralMatchingResult {
+  mate : Array[Int32]
+  matched_edges : Array[Edge]
+  total_weight : Double
+  cardinality : Int32
+  max_cardinality : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KBestResult {
+  rank : Int32
+  assignment : AssignmentResult
+}
+
+pub struct LapRng {
+  mut state : UInt64
+}
+pub fn LapRng::new(UInt64) -> Self
+pub fn LapRng::next_double(Self) -> Double
+pub fn LapRng::next_int(Self, Int32) -> Int32 raise LapError
+pub fn LapRng::next_normal(Self, mean? : Double, std? : Double) -> Double
+pub fn LapRng::next_range(Self, Double, Double) -> Double
+pub fn LapRng::next_u64(Self) -> UInt64
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LapSolver {
+  JonkerVolgenant
+  KuhnMunkres
+  SparseSap
+  FlowSsp
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MinCostFlowResult {
+  total_flow : Double
+  total_cost : Double
+  edge_flows : Array[Double]
+  source : Int32
+  sink : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MinCutResult {
+  max_flow : Double
+  cut_capacity : Double
+  source_side : Array[Int32]
+  sink_side : Array[Int32]
+  cut_edge_indices : Array[Int32]
+}
+
+pub struct MinHeap[T] {
+  keys : Array[Double]
+  vals : Array[T]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SinkhornResult {
+  plan : CostMatrix
+  f : Array[Double]
+  g : Array[Double]
+  transport_cost : Double
+  regularized_cost : Double
+  marginal_error : Double
+  iterations : Int32
+  converged : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SparseBipartiteGraph {
+  n_left : Int32
+  n_right : Int32
+  row_ptr : Array[Int32]
+  col_idx : Array[Int32]
+  weights : Array[Double]
+}
+pub fn SparseBipartiteGraph::degree_left(Self, Int32) -> Int32
+pub fn SparseBipartiteGraph::from_cost_matrix(CostMatrix) -> Self raise LapError
+pub fn SparseBipartiteGraph::from_edges(Int32, Int32, Array[Edge], keep_min? : Bool) -> Self raise LapError
+pub fn SparseBipartiteGraph::num_edges(Self) -> Int32
+pub fn SparseBipartiteGraph::to_cost_matrix(Self, absent_fill? : Double) -> CostMatrix raise LapError
+pub fn SparseBipartiteGraph::transpose(Self) -> Self
+
+// Type aliases
+
+// Traits
