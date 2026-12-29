@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Large-scale randomized Python NumPy/SciPy oracle verification suite for moonbit-lap (liufenyi/lap).
+Large-scale randomized Python NumPy/SciPy oracle verification suite for moonbit-lap (yan1559075304/lap).
 
 Runs 550+ cross-checks in parallel using the compiled native release CLI against
 SciPy, NumPy, and exact DP/enumeration references:

@@ -1,4 +1,4 @@
-# moonbit-lap (`liufenyi/lap`)
+# moonbit-lap (`yan1559075304/lap`)
 
 Pure-MoonBit **Linear Assignment, K-Best Matching, Exact Optimal Transport, and Graph Optimization** engine and standalone CLI (`cmd/main`).
 

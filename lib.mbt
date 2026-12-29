@@ -15,7 +15,7 @@ pub(all) enum LapSolver {
 }
 
 ///|
-/// Returns the names of all major optimization algorithms exposed by `liufenyi/lap`.
+/// Returns the names of all major optimization algorithms exposed by `yan1559075304/lap`.
 pub fn supported_solvers() -> Array[String] {
   [
     "JonkerVolgenant", "KuhnMunkres", "MurtyKBest", "HopcroftKarp", "SparseSap",

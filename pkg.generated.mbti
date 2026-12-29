@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "liufenyi/lap"
+package "yan1559075304/lap"
 
 import {
   "moonbitlang/core/debug",

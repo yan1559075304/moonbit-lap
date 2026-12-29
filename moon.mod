@@ -1,10 +1,10 @@
-name = "liufenyi/lap"
+name = "yan1559075304/lap"
 
 version = "0.1.0"
 
 readme = "README.md"
 
-repository = "https://github.com/liufenyi/moonbit-lap"
+repository = "https://github.com/yan1559075304/moonbit-lap"
 
 license = "Apache-2.0"
 
