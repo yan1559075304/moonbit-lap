@@ -98,3 +98,25 @@ test "Sparse LAP scales smoothly to 300x300 degree-8 graph" {
   assert_eq(res.cardinality, n)
   assert_true(res.total_weight >= 0.0)
 }
+
+///|
+test "Hopcroft-Karp handles 20,000-edge long augmenting path without stack overflow" {
+  // 10,000 left vertices x 10,001 right vertices, 20,000 edges arranged to force a deep
+  // ~10,000-step augmenting chain in phase 2:
+  // vertices 0..9998 match greedily to 0..9998 in phase 1, leaving left 9999 (connected to 0)
+  // to augment through 0 -> 1 -> ... -> 9999 -> 10000.
+  let nl = 10000
+  let nr = 10001
+  let edges : Array[@lap.Edge] = Array(capacity=20000)
+  for i = 0; i < nl - 1; i = i + 1 {
+    edges.push(@lap.Edge::new(i, i, 1.0))
+    edges.push(@lap.Edge::new(i, i + 1, 1.0))
+  }
+  edges.push(@lap.Edge::new(nl - 1, 0, 1.0))
+  edges.push(@lap.Edge::new(nl - 2, nr - 1, 1.0))
+  assert_eq(edges.length(), 20000)
+  let g = @lap.SparseBipartiteGraph::from_edges(nl, nr, edges)
+  let hk = @lap.hopcroft_karp(g)
+  assert_eq(hk.cardinality, 10000)
+  assert_true(hk.is_perfect_left)
+}

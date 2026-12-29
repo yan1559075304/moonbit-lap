@@ -209,17 +209,20 @@ pub fn blossom_max_weight_matching(
 
   fn blossom_leaves(b : Int32) -> Array[Int32] {
     let out : Array[Int32] = []
-    fn collect(cur : Int32) -> Unit {
+    let stk = [b]
+    while !stk.is_empty() {
+      let cur = stk.pop().unwrap()
       if cur < n {
         out.push(cur)
       } else {
-        for c in blossomchilds[cur] {
-          collect(c)
+        let childs = blossomchilds[cur]
+        let mut i = childs.length() - 1
+        while i >= 0 {
+          stk.push(childs[i])
+          i = i - 1
         }
       }
     }
-
-    collect(b)
     out
   }
 

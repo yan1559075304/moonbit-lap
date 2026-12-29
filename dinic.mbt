@@ -88,27 +88,59 @@ fn run_dinic_core(
     level[sink] >= 0
   }
 
-  fn dfs(v : Int32, pushed : Double) -> Double {
-    if pushed <= eps || v == sink {
-      return pushed
-    }
-    let list = adj[v]
-    while iter[v] < list.length() {
-      let idx = iter[v]
-      let arc = list[idx]
-      if arc.cap > eps && level[v] + 1 == level[arc.to] {
-        let avail = if pushed < arc.cap { pushed } else { arc.cap }
-        let tr = dfs(arc.to, avail)
-        if tr > eps {
-          adj[v][idx].cap = adj[v][idx].cap - tr
-          adj[arc.to][arc.rev].cap = adj[arc.to][arc.rev].cap + tr
-          return tr
+  let path_v : Array[Int32] = []
+  let path_e : Array[Int32] = []
+  let path_push : Array[Double] = []
+  fn dfs_iter() -> Double {
+    path_v.clear()
+    path_e.clear()
+    path_push.clear()
+    path_v.push(source)
+    path_push.push(pos_inf())
+    while !path_v.is_empty() {
+      let top = path_v.length() - 1
+      let v = path_v[top]
+      let pushed = path_push[top]
+      if v == sink {
+        for k = 0; k < top; k = k + 1 {
+          let u = path_v[k]
+          let idx = path_e[k]
+          let to = adj[u][idx].to
+          let rev = adj[u][idx].rev
+          adj[u][idx].cap = adj[u][idx].cap - pushed
+          adj[to][rev].cap = adj[to][rev].cap + pushed
+        }
+        return pushed
+      }
+      let list = adj[v]
+      let mut advanced = false
+      while iter[v] < list.length() {
+        let idx = iter[v]
+        let arc = list[idx]
+        if arc.cap > eps && level[v] + 1 == level[arc.to] {
+          let avail = if pushed < arc.cap { pushed } else { arc.cap }
+          if avail > eps {
+            path_e.push(idx)
+            path_v.push(arc.to)
+            path_push.push(avail)
+            advanced = true
+            break
+          }
+        }
+        iter[v] = iter[v] + 1
+      }
+      if !advanced {
+        // Dead-end pruning prevents revisiting exhausted vertices within the phase.
+        level[v] = -1
+        let _ = path_v.pop()
+        let _ = path_push.pop()
+        if !path_e.is_empty() {
+          let _ = path_e.pop()
+          let parent = path_v[path_v.length() - 1]
+          iter[parent] = iter[parent] + 1
         }
       }
-      iter[v] = iter[v] + 1
     }
-    // Dead-end pruning prevents revisiting exhausted vertices within the phase.
-    level[v] = -1
     0.0
   }
 
@@ -121,7 +153,7 @@ fn run_dinic_core(
       iter[i] = 0
     }
     while true {
-      let pushed = dfs(source, pos_inf())
+      let pushed = dfs_iter()
       if pushed <= eps {
         break
       }

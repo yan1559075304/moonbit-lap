@@ -31,7 +31,6 @@ pub fn hopcroft_karp(graph : SparseBipartiteGraph) -> BipartiteMatchingResult {
   let pair_v = Array::make(nr, -1)
   let dist = Array::make(nl, -1)
   let queue = Array::make(nl, 0)
-  let inf_dist = nl + nr + 10
   fn bfs() -> Bool {
     let mut head = 0
     let mut tail = 0
@@ -41,7 +40,7 @@ pub fn hopcroft_karp(graph : SparseBipartiteGraph) -> BipartiteMatchingResult {
         queue[tail] = u
         tail = tail + 1
       } else {
-        dist[u] = inf_dist
+        dist[u] = -1
       }
     }
     let mut found = false
@@ -55,7 +54,7 @@ pub fn hopcroft_karp(graph : SparseBipartiteGraph) -> BipartiteMatchingResult {
         let pu = pair_v[v]
         if pu == -1 {
           found = true
-        } else if dist[pu] == inf_dist {
+        } else if dist[pu] == -1 {
           dist[pu] = dist[u] + 1
           queue[tail] = pu
           tail = tail + 1
@@ -65,19 +64,50 @@ pub fn hopcroft_karp(graph : SparseBipartiteGraph) -> BipartiteMatchingResult {
     found
   }
 
-  fn dfs(u : Int32) -> Bool {
-    let start = graph.row_ptr[u]
-    let stop = graph.row_ptr[u + 1]
-    for p = start; p < stop; p = p + 1 {
+  let stk_u : Array[Int32] = []
+  let stk_p : Array[Int32] = []
+  let stk_v : Array[Int32] = []
+  fn dfs(start_u : Int32) -> Bool {
+    stk_u.clear()
+    stk_p.clear()
+    stk_v.clear()
+    stk_u.push(start_u)
+    stk_p.push(graph.row_ptr[start_u])
+    while !stk_u.is_empty() {
+      let top = stk_u.length() - 1
+      let u = stk_u[top]
+      let p = stk_p[top]
+      let stop = graph.row_ptr[u + 1]
+      if p >= stop {
+        dist[u] = -1
+        let _ = stk_u.pop()
+        let _ = stk_p.pop()
+        if !stk_v.is_empty() {
+          let _ = stk_v.pop()
+        }
+        continue
+      }
+      stk_p[top] = p + 1
       let v = graph.col_idx[p]
       let pu = pair_v[v]
-      if pu == -1 || (dist[pu] == dist[u] + 1 && dfs(pu)) {
+      if pu == -1 {
         pair_v[v] = u
         pair_u[u] = v
+        let mut idx = top
+        while idx > 0 {
+          let prev_u = stk_u[idx - 1]
+          let prev_v = stk_v[idx - 1]
+          pair_v[prev_v] = prev_u
+          pair_u[prev_u] = prev_v
+          idx = idx - 1
+        }
         return true
+      } else if dist[pu] == dist[u] + 1 {
+        stk_v.push(v)
+        stk_u.push(pu)
+        stk_p.push(graph.row_ptr[pu])
       }
     }
-    dist[u] = inf_dist
     false
   }
 

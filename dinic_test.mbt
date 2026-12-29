@@ -200,3 +200,24 @@ test "Dinic error handling rejects invalid source/sink, negative capacity, and N
   }
   assert_true(r_neg is Err(InvalidParameter(_)))
 }
+
+///|
+test "Dinic handles 20,000-node chain without stack overflow" {
+  let n = 20000
+  let net = @lap.FlowNetwork::new(n)
+  for i = 0; i + 1 < n; i = i + 1 {
+    let cap = if i == 12345 { 42.5 } else { 100.0 }
+    net.add_edge(i, i + 1, cap, 0.0)
+  }
+  let res = @lap.dinic_max_flow(net, 0, n - 1)
+  assert_true(@lap.approx_eq(res.total_flow, 42.5))
+  let (cut_f, s_mask, cut_edges) = @lap.dinic_min_cut(net, 0, n - 1)
+  assert_true(@lap.approx_eq(cut_f, 42.5))
+  assert_true(s_mask[0])
+  assert_true(s_mask[12345])
+  assert_false(s_mask[12346])
+  assert_false(s_mask[n - 1])
+  assert_eq(cut_edges.length(), 1)
+  assert_eq(cut_edges[0].from, 12345)
+  assert_eq(cut_edges[0].to, 12346)
+}
