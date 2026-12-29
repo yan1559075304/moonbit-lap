@@ -196,8 +196,9 @@ pub fn verify_flow_conservation(
 /// Computes Min-Cost Max-Flow (or Min-Cost Flow up to `flow_limit` when provided)
 /// using Successive Shortest Path with Johnson potentials and a binary-heap Dijkstra.
 ///
-/// Automatically initializes potentials via SPFA if negative edge costs are present,
-/// raising `LapError::NumericalError` if a negative-cost cycle is reachable from `source`.
+/// Automatically initializes potentials via Bellman-Ford if negative edge costs are present,
+/// raising `LapError::NumericalError` if a negative-cost cycle is reachable from `source`
+/// (negative-cost cycles unreachable from `source` are not reported).
 pub fn min_cost_max_flow(
   net : FlowNetwork,
   source : Int32,
@@ -228,91 +229,55 @@ pub fn min_cost_max_flow(
     }
   }
   if has_neg_cost {
-    // SPFA from source to compute initial feasible potentials and detect negative cycles.
-    let spfa_dist = Array::make(n, inf)
-    let spfa_prev_v = Array::make(n, -1)
-    let spfa_prev_cost = Array::make(n, 0.0)
-    let spfa_len = Array::make(n, 0)
-    let in_q = Array::make(n, false)
-    let q : Array[Int32] = []
-    let seen = Array::make(n, 0)
-    let mut seen_stamp = 0
-    spfa_dist[source] = 0.0
-    q.push(source)
-    in_q[source] = true
-    let mut head = 0
-    let max_pops = 4 * n * (net.orig_edges.length() + 1) + n * n + 1
-    let mut pops = 0
-    while head < q.length() {
-      let u = q[head]
-      head = head + 1
-      in_q[u] = false
-      pops = pops + 1
-      if pops > max_pops {
-        raise LapError::NumericalError(
-          "Negative-cost cycle or numerical drift in SPFA from source \{source}",
-        )
+    // Bellman-Ford from source to compute initial feasible potentials and detect negative cycles.
+    let bf_dist = Array::make(n, inf)
+    let path_abs = Array::make(n, 0.0)
+    bf_dist[source] = 0.0
+    for _round = 0; _round < n; _round = _round + 1 {
+      let mut updated = false
+      for u = 0; u < n; u = u + 1 {
+        if bf_dist[u] >= inf {
+          continue
+        }
+        let du = bf_dist[u]
+        let pu_abs = path_abs[u]
+        for edge in adj[u] {
+          if edge.cap > 0.0 {
+            let nd = du + edge.cost
+            if nd < bf_dist[edge.to] {
+              bf_dist[edge.to] = nd
+              path_abs[edge.to] = pu_abs + abs_f64(edge.cost)
+              updated = true
+            }
+          }
+        }
       }
+      if !updated {
+        break
+      }
+    }
+    let nf = n.to_double()
+    for u = 0; u < n; u = u + 1 {
+      if bf_dist[u] >= inf {
+        continue
+      }
+      let du = bf_dist[u]
+      let pu_abs = path_abs[u]
       for edge in adj[u] {
         if edge.cap > 0.0 {
-          let nd = spfa_dist[u] + edge.cost
-          if nd < spfa_dist[edge.to] {
-            let next_len = spfa_len[u] + 1
-            if next_len >= n {
-              let old_pv = spfa_prev_v[edge.to]
-              let old_pc = spfa_prev_cost[edge.to]
-              spfa_prev_v[edge.to] = u
-              spfa_prev_cost[edge.to] = edge.cost
-              seen_stamp = seen_stamp + 1
-              let mut cur = edge.to
-              let mut steps = 0
-              while cur != -1 && seen[cur] != seen_stamp && steps <= n {
-                seen[cur] = seen_stamp
-                cur = spfa_prev_v[cur]
-                steps = steps + 1
-              }
-              if cur != -1 && seen[cur] == seen_stamp {
-                let start_node = cur
-                let mut cyc_cost = 0.0
-                let mut cyc_abs = 0.0
-                let mut cyc_steps = 0
-                while true {
-                  cyc_cost = cyc_cost + spfa_prev_cost[cur]
-                  cyc_abs = cyc_abs + abs_f64(spfa_prev_cost[cur])
-                  cur = spfa_prev_v[cur]
-                  cyc_steps = cyc_steps + 1
-                  if cur == start_node || cur == -1 || cyc_steps > n {
-                    break
-                  }
-                }
-                let cyc_tol = 1.0e-12 * max_f64(1.0e-30, cyc_abs)
-                if cyc_cost < -cyc_tol {
-                  raise LapError::NumericalError(
-                    "Negative-cost cycle reachable from source \{source}",
-                  )
-                }
-                spfa_prev_v[edge.to] = old_pv
-                spfa_prev_cost[edge.to] = old_pc
-                continue
-              }
-              spfa_prev_v[edge.to] = old_pv
-              spfa_prev_cost[edge.to] = old_pc
-            }
-            spfa_dist[edge.to] = nd
-            spfa_prev_v[edge.to] = u
-            spfa_prev_cost[edge.to] = edge.cost
-            spfa_len[edge.to] = next_len
-            if !in_q[edge.to] {
-              q.push(edge.to)
-              in_q[edge.to] = true
-            }
+          let abs_c = abs_f64(edge.cost)
+          let tol = 1.0e-15 * nf * (pu_abs + path_abs[edge.to] + abs_c)
+          if du + edge.cost < bf_dist[edge.to] - tol {
+            raise LapError::NumericalError(
+              "Negative-cost cycle reachable from source \{source}",
+            )
           }
         }
       }
     }
     for v = 0; v < n; v = v + 1 {
-      if spfa_dist[v] < inf {
-        pot[v] = spfa_dist[v]
+      if bf_dist[v] < inf {
+        pot[v] = bf_dist[v]
       }
     }
   }

@@ -929,6 +929,129 @@ def run_mixed_scale_batch(cli: list[str], td: Path, rng: np.random.Generator) ->
     return len(cap_specs) + len(cost_specs) + len(lap_specs)
 
 
+def py_exact_fraction_has_neg_cycle(
+    n: int,
+    s: int,
+    edges: list[tuple[int, int, int, str]],
+) -> bool:
+    """Exact rational Bellman-Ford check for reachable negative-cost cycles."""
+    from fractions import Fraction
+
+    dist: list[Fraction | None] = [None] * n
+    dist[s] = Fraction(0)
+    parsed = [(u, v, cap, Fraction(c_str)) for u, v, cap, c_str in edges if cap > 0]
+    for _ in range(n - 1):
+        updated = False
+        for u, v, _cap, c in parsed:
+            du = dist[u]
+            if du is not None:
+                nd = du + c
+                dv = dist[v]
+                if dv is None or nd < dv:
+                    dist[v] = nd
+                    updated = True
+        if not updated:
+            break
+    for u, v, _cap, c in parsed:
+        du = dist[u]
+        dv = dist[v]
+        if du is not None and (dv is None or du + c < dv):
+            return True
+    return False
+
+
+def run_neg_cycle_batch(cli: list[str], td: Path, rng: np.random.Generator) -> int:
+    # 1. Exact 5-node 13-edge fractional negative-cycle reproducer (1->3->5->2->1 cost -0.5)
+    repro_edges = [
+        (0, 1, 2, "2.7"),
+        (0, 2, 7, "0.3"),
+        (0, 3, 4, "2.9"),
+        (1, 0, 1, "-2.6"),
+        (1, 4, 8, "-3.4"),
+        (2, 0, 7, "0.2"),
+        (2, 1, 5, "2.9"),
+        (2, 4, 7, "-1.6"),
+        (3, 1, 2, "0.1"),
+        (3, 2, 5, "-0.5"),
+        (3, 4, 3, "-2.1"),
+        (4, 1, 3, "3.4"),
+        (4, 2, 6, "1.6"),
+    ]
+    repro_path = td / "neg_repro.dimacs"
+    lines = ["p min 5 13", "n 1 s", "n 5 t"]
+    for u, v, cap, c_str in repro_edges:
+        lines.append(f"a {u + 1} {v + 1} {cap} {c_str}")
+    repro_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    proc_rep = subprocess.run(
+        cli + ["flow", "--in", str(repro_path), "--source", "0", "--sink", "4", "--report", str(td / "neg_repro.json")],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    out_rep = (proc_rep.stdout + proc_rep.stderr).strip()
+    assert proc_rep.returncode == 1 and "PanicError" not in out_rep and out_rep.startswith("Error:"), (
+        f"Expected negative-cycle rejection on reproducer, got rc={proc_rep.returncode} out={out_rep!r}"
+    )
+
+    # 2. 120 randomized fractional-cost graphs with cycles (including zero-cost fractional cycles)
+    specs: list[tuple[int, int, list[tuple[int, int, int, str]], bool]] = []
+    for idx in range(120):
+        n = int(rng.integers(4, 8))
+        edges: list[tuple[int, int, int, str]] = []
+        if idx < 10:
+            # Deliberately embed a zero-cost decimal rounding cycle (sum == 0 exactly in rationals) + path to sink
+            b1 = int(rng.integers(1, 15))
+            b2 = int(rng.integers(1, 15))
+            b3 = -(b1 + b2)
+            edges.append((0, 1, 5, f"{b1 / 10.0:.1f}"))
+            edges.append((1, 2, 5, f"{b2 / 10.0:.1f}"))
+            edges.append((2, 0, 5, f"{b3 / 10.0:.1f}"))
+            edges.append((2, n - 1, 4, "1.3"))
+            for u in range(n):
+                for v in range(n):
+                    if u != v and v != 0 and rng.random() < 0.35:
+                        edges.append((u, v, int(rng.integers(1, 9)), f"{int(rng.integers(1, 30)) / 10.0:.1f}"))
+        else:
+            for u in range(n):
+                for v in range(n):
+                    if u != v and rng.random() < 0.45:
+                        cap = int(rng.integers(1, 10))
+                        # 1-decimal costs between -3.5 and +4.0
+                        c_tenths = int(rng.integers(-35, 41))
+                        edges.append((u, v, cap, f"{c_tenths / 10.0:.1f}"))
+        has_neg = py_exact_fraction_has_neg_cycle(n, 0, edges)
+        specs.append((idx, n, edges, has_neg))
+
+    def check_neg(item: tuple[int, int, list[tuple[int, int, int, str]], bool]) -> None:
+        idx, n, edges, has_neg = item
+        dp = td / f"neg_{idx}.dimacs"
+        rp = td / f"neg_{idx}.json"
+        dlines = [f"p min {n} {len(edges)}", "n 1 s", f"n {n} t"]
+        for u, v, cap, c_str in edges:
+            dlines.append(f"a {u + 1} {v + 1} {cap} {c_str}")
+        dp.write_text("\n".join(dlines) + "\n", encoding="utf-8")
+        proc = subprocess.run(
+            cli + ["flow", "--in", str(dp), "--source", "0", "--sink", str(n - 1), "--report", str(rp)],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+        )
+        combined = (proc.stdout + proc.stderr).strip()
+        if has_neg:
+            assert proc.returncode == 1 and "PanicError" not in combined and combined.startswith("Error:"), (
+                f"neg_{idx}: expected Negative-cost cycle Error, got rc={proc.returncode}, out={combined!r}"
+            )
+        else:
+            assert proc.returncode == 0, (
+                f"neg_{idx}: expected rc=0 (no negative cycle), got rc={proc.returncode}, out={combined!r}"
+            )
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        list(ex.map(check_neg, specs))
+
+    return 1 + len(specs)
+
+
 def main() -> None:
     t0 = time.perf_counter()
     cli = find_cli_binary()
@@ -961,8 +1084,11 @@ def main() -> None:
         n_mix = run_mixed_scale_batch(cli, td, rng)
         print(f"[PASS] Mixed-scale stress oracle (1e15/1e14 caps, 1e13 costs, 1e12 LAP sentinels): {n_mix} cases")
 
+        n_neg = run_neg_cycle_batch(cli, td, rng)
+        print(f"[PASS] Fractional negative-cycle & zero-cycle oracle: {n_neg} cases")
+
     elapsed = time.perf_counter() - t0
-    total = n_lap + n_emd + n_mf + n_kb + n_bl + n_extra + n_err + n_mix
+    total = n_lap + n_emd + n_mf + n_kb + n_bl + n_extra + n_err + n_mix + n_neg
     print(f"\nALL {total} ORACLE VERIFICATION CASES PASSED in {elapsed:.2f}s!")
 
 

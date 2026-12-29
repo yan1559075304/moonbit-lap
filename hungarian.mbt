@@ -17,9 +17,11 @@ pub(all) struct DualCertificate {
 /// `u_i + v_j >= c_ij` for maximize, and zero-slack dual signs on unmatched vertices),
 /// complementary slackness on assigned pairs, and strong duality gap.
 ///
-/// When `tol` is `None`, checks use per-edge local tolerance `1e-9 * (|u_i| + |v_j| + |c_ij|)`
-/// with no fixed floor and no global matrix maximum inflation.
-/// When `tol` is `Some(t)`, `t` is enforced strictly without silent relaxation.
+/// Intended for verifying primal-dual outputs produced by this library's solvers;
+/// artificially huge canceling duals (e.g. `u = 1e12, v = -1e12`) inflate the local
+/// per-edge tolerance. When `tol` is `None`, checks use per-edge local tolerance
+/// `1e-9 * (|u_i| + |v_j| + |c_ij|)` with no fixed floor and no global matrix maximum
+/// inflation. When `tol` is `Some(t)`, `t` is enforced strictly without silent relaxation.
 pub fn verify_duality(
   cost : CostMatrix,
   res : AssignmentResult,

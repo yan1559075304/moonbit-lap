@@ -122,7 +122,7 @@ test "Min-Cost Max-Flow handles mixed 1e15 capacities, 1e13 costs, 1e12 LAP sent
   assert_true(@lap.approx_eq(f_sent.total_cost, 6.0, tol=1.0e-9))
   assert_true(@lap.approx_eq(f_sent.total_cost, j_sent.total_cost, tol=1.0e-9))
 
-  // 4. SPFA zero-cost fractional cycle: 0->1 (+0.3), 1->2 (-0.1), 2->0 (-0.2)
+  // 4. SPFA/Bellman-Ford zero-cost fractional cycle: 0->1 (+0.3), 1->2 (-0.1), 2->0 (-0.2)
   // Sums to ~ -2.775e-17 in float64; must NOT falsely raise a negative-cycle error.
   let net_zero = @lap.FlowNetwork::new(4)
   net_zero.add_edge(0, 1, 5.0, 0.3)
@@ -133,4 +133,29 @@ test "Min-Cost Max-Flow handles mixed 1e15 capacities, 1e13 costs, 1e12 LAP sent
   @lap.verify_flow_conservation(net_zero, res_zero)
   assert_true(@lap.approx_eq(res_zero.total_flow, 4.0, tol=1.0e-9))
   assert_true(@lap.approx_eq(res_zero.total_cost, 4.8, tol=1.0e-9))
+}
+
+///|
+test "Min-Cost Max-Flow catches subtle fractional negative-cost cycle in 5-node graph" {
+  // Exact 5-node 13-edge reproducer containing negative cycle 0->2->4->1->0 (cost = 0.3 - 1.6 + 3.4 - 2.6 = -0.5).
+  let net = @lap.FlowNetwork::new(5)
+  net.add_edge(0, 1, 2.0, 2.7)
+  net.add_edge(0, 2, 7.0, 0.3)
+  net.add_edge(0, 3, 4.0, 2.9)
+  net.add_edge(1, 0, 1.0, -2.6)
+  net.add_edge(1, 4, 8.0, -3.4)
+  net.add_edge(2, 0, 7.0, 0.2)
+  net.add_edge(2, 1, 5.0, 2.9)
+  net.add_edge(2, 4, 7.0, -1.6)
+  net.add_edge(3, 1, 2.0, 0.1)
+  net.add_edge(3, 2, 5.0, -0.5)
+  net.add_edge(3, 4, 3.0, -2.1)
+  net.add_edge(4, 1, 3.0, 3.4)
+  net.add_edge(4, 2, 6.0, 1.6)
+  let res : Result[@lap.MinCostFlowResult, @lap.LapError] = Ok(
+    @lap.min_cost_max_flow(net, 0, 4),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(res is Err(NumericalError(_)))
 }
