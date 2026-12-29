@@ -1,8 +1,19 @@
 # moonbit-lap (`liufenyi/lap`)
 
-Pure-MoonBit **Combinatorial Optimization, Linear Assignment, Graph Matching, Network Flow, and Optimal Transport** engine and standalone CLI (`cmd/main`).
+Pure-MoonBit **Linear Assignment, K-Best Matching, Exact Optimal Transport, and Graph Optimization** engine and standalone CLI (`cmd/main`).
 
-All core solvers — dense rectangular **Jonker-Volgenant**, **Kuhn-Munkres (Hungarian)** with strong primal-dual optimality certificates, **Murty K-Best** assignments & replacement-cost sensitivity margins, **Hopcroft-Karp**, **König's Minimum Vertex Cover + Maximum Independent Set**, & **Sparse Dijkstra-with-Potentials LAP**, **Edmonds Blossom** maximum-weight general graph matching, **Dinic Max-Flow / Residual S-T Min-Cut** & **Min-Cost Max-Flow** (Successive Shortest Path + Johnson potentials), stabilized log-domain **Sinkhorn-Knopp** entropic Optimal Transport, exact **Earth Mover's Distance (EMD)**, **1D Wasserstein-1**, NumPy `.npy` / CSV / DIMACS I/O, SVG visualizers, and a zero-dependency interactive **HTML5 Assignment Matrix & Bipartite Explorer** — are written in 100% pure MoonBit with zero C/FFI runtime dependencies in the library package.
+`moonbit-lap` focuses on **MoonBit's `scipy.optimize.linear_sum_assignment`** (rectangular **Jonker-Volgenant** + **Kuhn-Munkres** with primal-dual optimality certificates) + **Murty K-Best** assignments & replacement-cost sensitivity margins + **Exact Earth Mover's Distance (EMD)** + **C/Fortran-order NumPy `.npy` & DIMACS I/O**, alongside stack-safe iterative sparse matching (**Hopcroft-Karp**, **König's Minimum Vertex Cover & Maximum Independent Set**, **Sparse Dijkstra-with-Potentials**), **Edmonds Blossom** general graph matching, **Dinic Max-Flow / Residual S-T Min-Cut**, **Min-Cost Max-Flow**, stabilized log-domain **Sinkhorn-Knopp**, and **1D Wasserstein-1** — all in 100% pure MoonBit with zero C/FFI runtime dependencies in the library package and scale-adaptive numerical tolerances across `1e-9` to `1e9`.
+
+---
+
+## Ecosystem Context & Upstream Credits
+
+Within the MoonBit ecosystem, general graph algorithms and dedicated Optimal Transport libraries exist in **[`moonbitstack/moongraph`](https://github.com/moonbitstack/moongraph)** and **[`xubowen1234/moonot`](https://github.com/xubowen1234/moonot)**; we gratefully acknowledge their ecosystem contributions. `moonbit-lap` complements them by centering on:
+- Full rectangular `scipy.optimize.linear_sum_assignment` parity (wide, tall, negative weights, `+Inf`/`-Inf` forbidden edges, and 4 selectable backends: `JonkerVolgenant`, `KuhnMunkres`, `SparseSap`, `FlowSsp`)
+- Independent LP primal-dual optimality certificates (`verify_duality` -> `DualCertificate`)
+- **Murty (1968)** K-best ranked assignments (`murty_k_best`) & edge replacement-cost sensitivity margins (`compute_assignment_margins`)
+- Exact **Earth Mover's Distance** via Johnson-potential Successive Shortest Path (`earth_movers_distance`)
+- Zero-dependency bidirectional **C/Fortran-order NumPy `.npy`** (v1/v2/v3, `<f8`, `>f8`, `<f4`, `>f4`, `<i4`, `>i4`, `<i8`, `>i8`), CSV, and DIMACS parsers/serializers
 
 ---
 
@@ -24,24 +35,23 @@ Supported compilation targets (all verified under `--deny-warn`):
 
 ---
 
-## Algorithms & Architecture
+## Modules & Architecture
 
 | Module | Algorithms & Features | Complexity |
 | :--- | :--- | :--- |
 | `types.mbt` | `CostMatrix`, `SparseBipartiteGraph` (CSR), `Edge`, `DirectedEdge`, `LapError`, `LapRng`, `MinHeap[T]` | — |
 | `jv.mbt` | Improved Jonker-Volgenant dense rectangular LSAP (`rows <= cols`, `rows > cols`, `minimize`, `maximize`, `+Inf` forbidden edges) | $O(N^3)$ |
-| `hungarian.mbt` | Kuhn-Munkres dual-potential solver & `verify_duality` (`DualCertificate` checking $u_i + v_j \le c_{ij}$ & complementary slackness) | $O(N^3)$ |
-| `murty.mbt` | Murty (1968) K-best ranked assignments without duplicates + `compute_assignment_margins` replacement-cost sensitivity | $O(K N^4)$ |
-| `sparse_lap.mbt` | Hopcroft-Karp maximum bipartite matching, König vertex cover, & CSR Dijkstra-with-potentials sparse LAP | $O(E\sqrt{V})$ / $O(N(N+E)\log N)$ |
-| `blossom.mbt` | Edmonds primal-dual Blossom maximum-weight & max-cardinality general graph matching (odd cycles & nested flowers) | $O(V^3)$ |
-| `flow.mbt` | Successive Shortest Path Min-Cost Max-Flow with SPFA initialization + Johnson potentials & flow conservation verification | $O(F(V+E)\log V)$ |
-| `dinic.mbt` | Dinic Max-Flow (dead-end pruning), residual S-T Min-Cut (`dinic_min_cut`), & König min vertex cover / max independent set (`bipartite_konig_cover`) | $O(V^2 E)$ / $O(E\sqrt{V})$ |
-| `transport.mbt` | Log-domain Sinkhorn-Knopp entropic OT, debiased Sinkhorn divergence, exact EMD via MCMF, and exact 1D Wasserstein-1 | $O(T N^2)$ / $O(N\log N)$ |
-| `io.mbt` | CSV (`inf`/`-inf`), NumPy `.npy` v1/v2/v3 2D/1D C- & Fortran-order (`<f8`,`>f8`,`<f4`,`>f4`,`<i4`,`>i4`,`<i8`,`>i8`), DIMACS, & SVG plots | — |
-| `html.mbt` | Zero-dependency interactive HTML5 Assignment Matrix Heatmap & Bipartite Link Explorer (`export_assignment_html`, XSS-safe `html_escape`) | — |
+| `hungarian.mbt` | Kuhn-Munkres dual-potential solver & `verify_duality` (`DualCertificate` with scale-adaptive tolerance checking $u_i + v_j \le c_{ij}$ & complementary slackness) | $O(N^3)$ |
+| `murty.mbt` | Murty (1968) K-best ranked assignments without duplicates (`murty_k_best`) + `compute_assignment_margins` | $O(K N^4)$ |
+| `sparse_lap.mbt` | Explicit-stack iterative Hopcroft-Karp (`hopcroft_karp`) & CSR Dijkstra-with-potentials sparse LAP (`sparse_min_cost_assignment`) | $O(E\sqrt{V})$ / $O(N(N+E)\log N)$ |
+| `blossom.mbt` | Edmonds primal-dual Blossom maximum-weight & max-cardinality general graph matching (`blossom_max_weight_matching`, `blossom_max_cardinality_matching`) | $O(V^3)$ |
+| `flow.mbt` | Successive Shortest Path Min-Cost Max-Flow (`min_cost_max_flow`) with SPFA initialization, Johnson potentials, scale-adaptive tolerances, & `verify_flow_conservation` | $O(F(V+E)\log V)$ |
+| `dinic.mbt` | Explicit-stack iterative Dinic Max-Flow (`dinic_max_flow`), residual S-T Min-Cut (`dinic_min_cut`), & König min vertex cover / max independent set (`bipartite_konig_cover`) | $O(V^2 E)$ / $O(E\sqrt{V})$ |
+| `transport.mbt` | Exact EMD via MCMF (`earth_movers_distance`), log-domain Sinkhorn-Knopp (`sinkhorn_knopp`), `sinkhorn_divergence`, and exact 1D Wasserstein-1 (`wasserstein_1d`) | $O(T N^2)$ / $O(N\log N)$ |
+| `io.mbt` | CSV (`inf`/`-inf`), NumPy `.npy` v1/v2/v3 2D/1D C- & Fortran-order, and DIMACS edge/bipartite/flow I/O | — |
 | `bench.mbt` | Deterministic cost/graph/flow/OT benchmark generators, invariant verification, and JSON reporting | — |
-| `lib.mbt` | Unified `linear_sum_assignment`, `k_best_assignments`, `max_weight_matching`, `max_flow_dinic`, `min_cut_dinic`, `bipartite_min_vertex_cover`, `solve_min_cost_max_flow`, `optimal_transport_*` facade | — |
-| `cmd/main/` | Standalone CLI: `lap`, `hungarian`, `kbest`, `sparse`, `blossom`, `flow`, `maxflow`, `mincut`, `konig`, `sinkhorn`, `emd`, `wasserstein1d`, `demo` (`--html`), `benchmark` | — |
+| `lib.mbt` | Unified `linear_sum_assignment` dispatch across `JonkerVolgenant`, `KuhnMunkres`, `SparseSap`, and `FlowSsp` | — |
+| `cmd/main/` | Standalone CLI (`lap`, `jv`, `hungarian`, `kbest`, `sparse`, `blossom`, `flow`, `maxflow`, `mincut`, `konig`, `sinkhorn`, `emd`, `wasserstein1d`, `npy-roundtrip`, `demo`, `benchmark`) with clean exit-code-1 diagnostics | — |
 
 ---
 
@@ -59,7 +69,7 @@ let km = @lap.linear_sum_assignment(cost, solver=KuhnMunkres)
 let cert = @lap.verify_duality(cost, km) // cert.certified == true
 
 // 2. Murty K-best ranked assignments and edge sensitivity margins
-let top5 = @lap.k_best_assignments(cost, 5)
+let top5 = @lap.murty_k_best(cost, 5)
 let margins = @lap.compute_assignment_margins(cost)
 
 // 3. Edmonds Blossom general graph maximum-weight matching (odd cycles & flowers)
@@ -69,19 +79,22 @@ let edges = [
   @lap.Edge::new(2, 0, 10.0),
   @lap.Edge::new(2, 3, 12.0),
 ]
-let blossom = @lap.max_weight_matching(4, edges)
+let blossom = @lap.blossom_max_weight_matching(4, edges)
 
-// 4. Min-Cost Max-Flow on a directed network
+// 4. Dinic max-flow / min-cut & Min-Cost Max-Flow on a directed network
 let net = @lap.FlowNetwork::new(4)
 net.add_edge(0, 1, 5.0, 2.0)
 net.add_edge(0, 2, 5.0, 4.0)
 net.add_edge(1, 3, 5.0, 1.0)
 net.add_edge(2, 3, 5.0, 1.0)
-let flow = @lap.solve_min_cost_max_flow(net, 0, 3)
+let mf = @lap.dinic_max_flow(net, 0, 3)
+let (cut_flow, s_mask, cut_edges) = @lap.dinic_min_cut(net, 0, 3)
+let mcmf = @lap.min_cost_max_flow(net, 0, 3)
 
-// 5. Log-domain Sinkhorn-Knopp Optimal Transport & exact EMD
-let sk = @lap.optimal_transport_sinkhorn([0.5, 0.5], [0.4, 0.6], cost.submatrix([0, 1], [0, 1]), reg=0.05)
-let emd = @lap.optimal_transport_emd([0.5, 0.5], [0.4, 0.6], cost.submatrix([0, 1], [0, 1]))
+// 5. Exact EMD & Log-domain Sinkhorn-Knopp Optimal Transport
+let sub = cost.submatrix([0, 1], [0, 1])
+let emd = @lap.earth_movers_distance([0.5, 0.5], [0.4, 0.6], sub)
+let sk = @lap.sinkhorn_knopp([0.5, 0.5], [0.4, 0.6], sub, reg=0.05)
 ```
 
 ---
@@ -92,36 +105,36 @@ let emd = @lap.optimal_transport_emd([0.5, 0.5], [0.4, 0.6], cost.submatrix([0, 
 # Run built-in 8-case verified benchmark suite
 moon run cmd/main -- benchmark
 
-# Solve dense assignment from NumPy .npy or CSV, export SVG, interactive HTML5 explorer & dual-certified JSON
-moon run cmd/main -- hungarian --in cost.npy --out pairs.csv --svg assign.svg --html explorer.html --report res.json
+# Solve dense assignment from NumPy .npy or CSV, export pairs & dual-certified JSON
+moon run cmd/main -- hungarian --in cost.npy --out pairs.csv --report res.json
 
 # Find top-10 ranked assignments
 moon run cmd/main -- kbest --in cost.npy --k 10 --report kbest.json
 
 # Sparse bipartite matching (Hopcroft-Karp or min-cost SAP) on DIMACS input
-moon run cmd/main -- sparse --in bip.dimacs --mode min-cost --svg bip.svg
+moon run cmd/main -- sparse --in bip.dimacs --mode min-cost --report sparse.json
 
 # König minimum vertex cover & maximum independent set on bipartite DIMACS or CSV
 moon run cmd/main -- konig --in bip.dimacs --out konig.json
 
 # General graph Edmonds Blossom matching
-moon run cmd/main -- blossom --in graph.dimacs --max-cardinality --svg blossom.svg
+moon run cmd/main -- blossom --in graph.dimacs --max-cardinality --report blossom.json
 
 # Dinic max-flow, residual S-T min-cut, and Min-Cost Max-Flow
 moon run cmd/main -- maxflow --in net.dimacs --source 0 --sink 5 --out maxflow.json
 moon run cmd/main -- mincut --in net.dimacs --source 0 --sink 5 --out mincut.json
 moon run cmd/main -- flow --in net.dimacs --limit 25.0 --report flow.json
 
-# Stabilized Sinkhorn Optimal Transport and Exact EMD
-moon run cmd/main -- sinkhorn --cost c.npy --a a.npy --b b.npy --reg 0.02 --out plan.npy
+# Exact EMD and stabilized Sinkhorn Optimal Transport
 moon run cmd/main -- emd --cost c.npy --a a.npy --b b.npy --out emd_plan.npy
+moon run cmd/main -- sinkhorn --cost c.npy --a a.npy --b b.npy --reg 0.02 --out plan.npy
 ```
 
 ---
 
-## Verification & Python SciPy/NumPy Oracle
+## Verification & Large-Scale Python SciPy/NumPy Oracle
 
-Run all MoonBit formatting, interface generation, type-checks, and cross-target tests:
+Run all MoonBit formatting, interface generation, type-checks, cross-target tests, and builds:
 
 ```bash
 moon fmt --check
@@ -131,7 +144,7 @@ moon test --deny-warn --target all
 moon build --target all
 ```
 
-Run the 26-case end-to-end Python oracle suite (against `scipy.optimize.linear_sum_assignment`, `scipy.sparse.csgraph` matching & `maximum_flow`, `scipy.optimize.linprog` HiGHS LP, `scipy.stats.wasserstein_distance`, exact bitmask DP for general graph matching, NumPy `.npy` C/Fortran round-trips, König vertex cover invariants, and interactive HTML5 telemetry parity):
+Run the 544-case randomized Python oracle verification suite (120 LAP across all 4 solvers & `1e-9`–`1e9` scales vs `scipy.optimize.linear_sum_assignment` + LP dual checks; 105 EMD incl. `1e-9`–`1e9` & 3×3 fractional-mass matrix vs HiGHS LP; 102 Dinic maxflow/mincut incl. `1e9` fractional capacities & 20,000-node chain vs `scipy.sparse.csgraph.maximum_flow`; 100 Murty K-best vs exact enumeration; 100 Edmonds Blossom vs exact bitmask DP; Sparse/König/MCMF/Sinkhorn/Wasserstein-1D/NPY/Benchmark checks; and CLI exit-code-1 error checks):
 
 ```bash
 python3 scripts/oracle_verify.py

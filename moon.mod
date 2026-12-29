@@ -20,7 +20,7 @@ keywords = [
 
 preferred_target = "native"
 
-description = "Pure MoonBit combinatorial optimization, linear assignment, graph matching, network flow, and optimal transport engine: Jonker-Volgenant, Kuhn-Munkres, Murty K-best, Hopcroft-Karp, Edmonds Blossom, Min-Cost Max-Flow, Sinkhorn-Knopp, Earth Mover's Distance, NumPy .npy/CSV/DIMACS I/O, and SVG visualization."
+description = "Pure MoonBit linear assignment, K-best matching, exact EMD/OT, and graph optimization engine: rectangular Jonker-Volgenant, Kuhn-Munkres with dual certificates, Murty K-best, stack-safe Hopcroft-Karp & Dinic, Edmonds Blossom, Min-Cost Max-Flow, Sinkhorn-Knopp, Earth Mover's Distance, and C/Fortran NumPy .npy/CSV/DIMACS I/O."
 
 import {
   "moonbitlang/x@0.5.10",
