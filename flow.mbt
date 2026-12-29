@@ -67,23 +67,11 @@ pub(all) struct MinCostFlowResult {
 }
 
 ///|
-/// Minimum s-t cut certificate extracted from a residual Dinic network.
-#derive(Eq, @debug.Debug)
-pub(all) struct MinCutResult {
-  max_flow : Double
-  cut_capacity : Double
-  source_side : Array[Int32]
-  sink_side : Array[Int32]
-  cut_edge_indices : Array[Int32]
-}
-
-///|
 priv struct ResidualEdge {
   to : Int32
   rev : Int32
   mut cap : Double
   cost : Double
-  orig_idx : Int32
 }
 
 ///|
@@ -100,14 +88,8 @@ fn build_residual_graph(
     let v = e.to
     let fwd_idx = adj[u].length()
     let rev_idx = if u == v { fwd_idx + 1 } else { adj[v].length() }
-    adj[u].push({
-      to: v,
-      rev: rev_idx,
-      cap: e.capacity,
-      cost: e.cost,
-      orig_idx: i,
-    })
-    adj[v].push({ to: u, rev: fwd_idx, cap: 0.0, cost: -e.cost, orig_idx: -1, })
+    adj[u].push({ to: v, rev: rev_idx, cap: e.capacity, cost: e.cost, })
+    adj[v].push({ to: u, rev: fwd_idx, cap: 0.0, cost: -e.cost, })
     edge_loc.push((u, fwd_idx))
   }
   (adj, edge_loc)
@@ -395,71 +377,4 @@ pub fn min_cost_max_flow(
     edge_flows.push(if abs_f64(f) <= cap_eps { 0.0 } else { f })
   }
   { total_flow, total_cost, edge_flows, source, sink, }
-}
-
-///|
-/// Computes a minimum s-t cut via residual reachability after Dinic's max-flow.
-pub fn min_cut(
-  net : FlowNetwork,
-  source : Int32,
-  sink : Int32,
-) -> MinCutResult raise LapError {
-  validate_source_sink(net, source, sink)
-  let n = net.num_nodes
-  let res = dinic_max_flow(net, source, sink)
-  // Reconstruct residual reachability from source using res.edge_flows.
-  let (adj, _) = build_residual_graph(net)
-  for i = 0; i < net.orig_edges.length(); i = i + 1 {
-    let e = net.orig_edges[i]
-    let f = res.edge_flows[i]
-    // Find matching forward edge in adj[e.from]
-    for idx = 0; idx < adj[e.from].length(); idx = idx + 1 {
-      if adj[e.from][idx].orig_idx == i {
-        let rev = adj[e.from][idx].rev
-        adj[e.from][idx].cap = e.capacity - f
-        adj[e.to][rev].cap = f
-        break
-      }
-    }
-  }
-  let (_, eps, _, _) = flow_scales(net)
-  let vis = Array::make(n, false)
-  let q = [source]
-  vis[source] = true
-  let mut head = 0
-  while head < q.length() {
-    let u = q[head]
-    head = head + 1
-    for edge in adj[u] {
-      if edge.cap > eps && !vis[edge.to] {
-        vis[edge.to] = true
-        q.push(edge.to)
-      }
-    }
-  }
-  let source_side : Array[Int32] = []
-  let sink_side : Array[Int32] = []
-  for v = 0; v < n; v = v + 1 {
-    if vis[v] {
-      source_side.push(v)
-    } else {
-      sink_side.push(v)
-    }
-  }
-  let cut_edge_indices : Array[Int32] = []
-  let mut cut_capacity = 0.0
-  for i = 0; i < net.orig_edges.length(); i = i + 1 {
-    let e = net.orig_edges[i]
-    if vis[e.from] && !vis[e.to] {
-      cut_edge_indices.push(i)
-      cut_capacity = cut_capacity + e.capacity
-    }
-  }
-  {
-    max_flow: res.total_flow,
-    cut_capacity,
-    source_side,
-    sink_side,
-    cut_edge_indices,
-  }
 }

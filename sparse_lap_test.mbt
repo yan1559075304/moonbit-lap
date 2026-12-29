@@ -28,8 +28,8 @@ test "Hopcroft-Karp maximum matching and König minimum vertex cover" {
   let hk_def = @lap.hopcroft_karp(g_def)
   assert_eq(hk_def.cardinality, 3)
   assert_true(!hk_def.is_perfect_left)
-  let vc = @lap.minimum_vertex_cover_bipartite(g_def)
-  assert_eq(vc.size, hk_def.cardinality)
+  let vc = @lap.bipartite_konig_cover(g_def)
+  assert_eq(vc.cover_size, hk_def.cardinality)
   // Verify every edge is covered by left_cover U right_cover.
   for e in def_edges {
     let in_l = vc.left_cover.contains(e.u)

@@ -23,7 +23,7 @@ test "Unified facade cross-checks JV, Hungarian, SparseSap, FlowSsp, Murty, and 
       maximize=max_flag,
       solver=FlowSsp,
     )
-    let kb = @lap.k_best_assignments(mat, 1, maximize=max_flag)
+    let kb = @lap.murty_k_best(mat, 1, maximize=max_flag)
     assert_true(@lap.approx_eq(r_jv.total_cost, r_km.total_cost, tol=1.0e-8))
     assert_true(@lap.approx_eq(r_jv.total_cost, r_sp.total_cost, tol=1.0e-8))
     assert_true(@lap.approx_eq(r_jv.total_cost, r_fl.total_cost, tol=1.0e-8))
@@ -33,7 +33,7 @@ test "Unified facade cross-checks JV, Hungarian, SparseSap, FlowSsp, Murty, and 
   }
   let sq = @lap.make_random_cost_matrix(5, 5, low=1.0, high=20.0, seed=101UL)
   let jv_sq = @lap.linear_sum_assignment(sq)
-  let emd = @lap.optimal_transport_emd(
+  let emd = @lap.earth_movers_distance(
     [1.0, 1.0, 1.0, 1.0, 1.0],
     [1.0, 1.0, 1.0, 1.0, 1.0],
     sq,

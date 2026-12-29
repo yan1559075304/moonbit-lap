@@ -16,7 +16,7 @@ test "Dinic max-flow & min-cut verify Max-Flow == Min-Cut on classic CLRS and la
   assert_true(@lap.approx_eq(mf.total_flow, 23.0))
   assert_true(diag.phases >= 2)
   assert_true(diag.augmentations >= 2)
-  let (cut_flow, s_mask, cut_edges) = @lap.min_cut_dinic(net, 0, 5)
+  let (cut_flow, s_mask, cut_edges) = @lap.dinic_min_cut(net, 0, 5)
   assert_true(@lap.approx_eq(cut_flow, 23.0))
   assert_eq(s_mask.length(), 6)
   assert_true(s_mask[0])
@@ -42,7 +42,7 @@ test "Dinic max-flow & min-cut verify Max-Flow == Min-Cut on classic CLRS and la
         sub_net.add_edge(e.from, e.to, e.capacity, e.cost)
       }
     }
-    let sub_mf = @lap.max_flow_dinic(sub_net, 0, 5)
+    let sub_mf = @lap.dinic_max_flow(sub_net, 0, 5)
     assert_true(sub_mf.total_flow < 23.0 - 1.0e-9)
   }
 }
@@ -95,7 +95,7 @@ test "Dinic matches Min-Cost Max-Flow total flow across layered and random netwo
       8,
       seed=1000UL + seed_off,
     )
-    let d_res = @lap.max_flow_dinic(net, s, t)
+    let d_res = @lap.dinic_max_flow(net, s, t)
     let m_res = @lap.min_cost_max_flow(net, s, t)
     @lap.verify_flow_conservation(net, d_res)
     assert_true(@lap.approx_eq(d_res.total_flow, m_res.total_flow, tol=1.0e-7))
@@ -135,7 +135,7 @@ test "Dinic bipartite matching agrees with Hopcroft-Karp across sparse and dense
 test "König theorem: bipartite_konig_cover verifies |cover| == |matching|, independent set, and 100% edge coverage" {
   // 1. Empty graph
   let g_empty = @lap.SparseBipartiteGraph::from_edges(0, 0, [])
-  let k_empty = @lap.bipartite_min_vertex_cover(g_empty)
+  let k_empty = @lap.bipartite_konig_cover(g_empty)
   assert_eq(k_empty.cover_size, 0)
   assert_eq(k_empty.independent_set_size, 0)
   // 2. Graph with unmatched left & right vertices and alternating chains
@@ -169,7 +169,7 @@ test "König theorem: bipartite_konig_cover verifies |cover| == |matching|, inde
       }
     }
     let rg = @lap.SparseBipartiteGraph::from_edges(nl, nr, r_edges)
-    let res = @lap.bipartite_min_vertex_cover(rg)
+    let res = @lap.bipartite_konig_cover(rg)
     let hk = @lap.hopcroft_karp(rg)
     assert_eq(res.cover_size, hk.cardinality)
     assert_eq(res.cover_size + res.independent_set_size, nl + nr)

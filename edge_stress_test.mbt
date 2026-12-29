@@ -43,7 +43,7 @@ test "DIMACS 0-indexed roundtrip, Blossom self-loop/multi-edge, and Sinkhorn aut
     @lap.Edge::new(1, 2, 4.0),
     @lap.Edge::new(2, 0, 6.0),
   ]
-  let bl = @lap.max_weight_matching(3, edges)
+  let bl = @lap.blossom_max_weight_matching(3, edges)
   @lap.verify_general_matching(3, edges, bl)
   assert_true(@lap.approx_eq(bl.total_weight, 8.5))
   let dimacs0 = @lap.format_dimacs_edges(3, edges, one_indexed=false)
@@ -51,7 +51,7 @@ test "DIMACS 0-indexed roundtrip, Blossom self-loop/multi-edge, and Sinkhorn aut
   assert_eq(n0, 3)
   assert_eq(parsed0.length(), edges.length())
   let cost = @lap.CostMatrix::from_rows([[0.0, 2.0], [2.0, 0.0]])
-  let sk = @lap.optimal_transport_sinkhorn(
+  let sk = @lap.sinkhorn_knopp(
     [2.0, 6.0],
     [4.0, 4.0],
     cost,

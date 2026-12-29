@@ -11,15 +11,6 @@ pub(all) struct BipartiteMatchingResult {
 }
 
 ///|
-/// Result of minimum vertex cover on a bipartite graph (König's theorem).
-#derive(Eq, @debug.Debug)
-pub(all) struct BipartiteVertexCover {
-  left_cover : Array[Int32]
-  right_cover : Array[Int32]
-  size : Int32
-}
-
-///|
 /// Computes a maximum-cardinality bipartite matching on `graph` using the
 /// $O(E \sqrt{V})$ Hopcroft-Karp algorithm.
 ///
@@ -146,65 +137,6 @@ pub fn hopcroft_karp(graph : SparseBipartiteGraph) -> BipartiteMatchingResult {
     is_perfect_left: matching_size == nl,
     is_perfect_right: matching_size == nr,
   }
-}
-
-///|
-/// Extracts a minimum vertex cover of `graph` via König's theorem from Hopcroft-Karp.
-/// Guaranteed to have `size == hopcroft_karp(graph).cardinality` and cover every edge.
-pub fn minimum_vertex_cover_bipartite(
-  graph : SparseBipartiteGraph,
-) -> BipartiteVertexCover {
-  let matching = hopcroft_karp(graph)
-  let nl = graph.n_left
-  let nr = graph.n_right
-  let pair_u = Array::make(nl, -1)
-  let pair_v = Array::make(nr, -1)
-  for k = 0; k < matching.left_ind.length(); k = k + 1 {
-    let u = matching.left_ind[k]
-    let v = matching.right_ind[k]
-    pair_u[u] = v
-    pair_v[v] = u
-  }
-  let vis_u = Array::make(nl, false)
-  let vis_v = Array::make(nr, false)
-  let queue : Array[Int32] = []
-  for u = 0; u < nl; u = u + 1 {
-    if pair_u[u] == -1 {
-      vis_u[u] = true
-      queue.push(u)
-    }
-  }
-  let mut head = 0
-  while head < queue.length() {
-    let u = queue[head]
-    head = head + 1
-    let start = graph.row_ptr[u]
-    let stop = graph.row_ptr[u + 1]
-    for p = start; p < stop; p = p + 1 {
-      let v = graph.col_idx[p]
-      if v != pair_u[u] && !vis_v[v] {
-        vis_v[v] = true
-        let pu = pair_v[v]
-        if pu != -1 && !vis_u[pu] {
-          vis_u[pu] = true
-          queue.push(pu)
-        }
-      }
-    }
-  }
-  let left_cover : Array[Int32] = []
-  let right_cover : Array[Int32] = []
-  for u = 0; u < nl; u = u + 1 {
-    if !vis_u[u] {
-      left_cover.push(u)
-    }
-  }
-  for v = 0; v < nr; v = v + 1 {
-    if vis_v[v] {
-      right_cover.push(v)
-    }
-  }
-  { left_cover, right_cover, size: left_cover.length() + right_cover.length(), }
 }
 
 ///|

@@ -5,19 +5,19 @@ fn print_usage() -> Unit {
   )
   println("Usage:")
   println(
-    "  lap lap       --in <cost.npy|csv> [--out <pairs.csv>] [--solver jv|hungarian|sparse|flow] [--maximize] [--svg <plot.svg>] [--html <out.html>] [--report <res.json>]",
+    "  lap lap       --in <cost.npy|csv> [--out <pairs.csv>] [--solver jv|hungarian|sparse|flow] [--maximize] [--report <res.json>]",
   )
   println(
-    "  lap hungarian --in <cost.npy|csv> [--out <pairs.csv>] [--maximize] [--svg <plot.svg>] [--html <out.html>] [--report <res.json>]",
+    "  lap hungarian --in <cost.npy|csv> [--out <pairs.csv>] [--maximize] [--report <res.json>]",
   )
   println(
     "  lap kbest     --in <cost.npy|csv> --k N [--maximize] [--report <res.json>]",
   )
   println(
-    "  lap sparse    --in <bip.dimacs> [--mode cardinality|min-cost] [--maximize] [--zero-indexed] [--svg <plot.svg>] [--report <res.json>]",
+    "  lap sparse    --in <bip.dimacs> [--mode cardinality|min-cost] [--maximize] [--zero-indexed] [--report <res.json>]",
   )
   println(
-    "  lap blossom   --in <graph.dimacs> [--max-cardinality] [--zero-indexed] [--svg <plot.svg>] [--report <res.json>]",
+    "  lap blossom   --in <graph.dimacs> [--max-cardinality] [--zero-indexed] [--report <res.json>]",
   )
   println(
     "  lap flow      --in <net.dimacs> [--source S] [--sink T] [--limit F] [--zero-indexed] [--report <res.json>]",
@@ -43,13 +43,11 @@ fn print_usage() -> Unit {
   println(
     "  lap npy-roundtrip --in <mat.npy|csv> --out <mat.npy|csv> [--has-header] [--fortran-order]",
   )
-  println(
-    "  lap demo      [--seed U64] [--svg <plot.svg>] [--html <out.html>] [--report <res.json>]",
-  )
+  println("  lap demo      [--seed U64] [--report <res.json>]")
   println("  lap benchmark [--seed U64] [--report <rep.json>]")
   println("Flags:")
   println(
-    "  --has-header --fortran-order --zero-indexed --maximize --max-cardinality --title TEXT",
+    "  --has-header --fortran-order --zero-indexed --maximize --max-cardinality",
   )
 }
 
@@ -148,12 +146,9 @@ priv struct CliOpts {
   mut v_path : String
   mut uw_path : String
   mut vw_path : String
-  mut svg_path : String
-  mut html_path : String
   mut report_path : String
   mut solver_name : String
   mut mode_name : String
-  mut title : String
   mut maximize : Bool
   mut max_cardinality : Bool
   mut has_header : Bool
@@ -182,12 +177,9 @@ fn default_cli_opts() -> CliOpts {
     v_path: "",
     uw_path: "",
     vw_path: "",
-    svg_path: "",
-    html_path: "",
     report_path: "",
     solver_name: "jv",
     mode_name: "min-cost",
-    title: "moonbit-lap Visualization",
     maximize: false,
     max_cardinality: false,
     has_header: false,
@@ -286,14 +278,6 @@ fn parse_args(args : Array[String]) -> (String, CliOpts) raise {
         opts.vw_path = next_val(args, i, f)
         i = i + 2
       }
-      "--svg" => {
-        opts.svg_path = next_val(args, i, f)
-        i = i + 2
-      }
-      "--html" => {
-        opts.html_path = next_val(args, i, f)
-        i = i + 2
-      }
       "--report" => {
         opts.report_path = next_val(args, i, f)
         i = i + 2
@@ -304,10 +288,6 @@ fn parse_args(args : Array[String]) -> (String, CliOpts) raise {
       }
       "--mode" => {
         opts.mode_name = next_val(args, i, f)
-        i = i + 2
-      }
-      "--title" => {
-        opts.title = next_val(args, i, f)
         i = i + 2
       }
       "--maximize" => {
@@ -402,29 +382,10 @@ fn run_cli(args : Array[String]) -> Unit raise {
     let cert = @lap.verify_duality(mat, km) catch {
       e => fail(@lap.format_error(e))
     }
-    let kb = @lap.k_best_assignments(mat, 3) catch {
-      e => fail(@lap.format_error(e))
-    }
+    let kb = @lap.murty_k_best(mat, 3) catch { e => fail(@lap.format_error(e)) }
     println(
       "demo 6x6 metric assignment: jv_cost=\{jv.total_cost}, hungarian_cost=\{km.total_cost}, certified=\{cert.certified}, 2nd_best=\{kb[1].assignment.total_cost}, 3rd_best=\{kb[2].assignment.total_cost}",
     )
-    if !opts.svg_path.is_empty() {
-      let svg = @lap.export_assignment_svg(mat, jv, title=opts.title) catch {
-        e => fail(@lap.format_error(e))
-      }
-      @fs.write_string_to_file(opts.svg_path, svg)
-    }
-    if !opts.html_path.is_empty() {
-      let html = @lap.export_assignment_html(
-        mat,
-        km,
-        title=opts.title,
-        cert=Some(cert),
-      ) catch {
-        e => fail(@lap.format_error(e))
-      }
-      @fs.write_string_to_file(opts.html_path, html)
-    }
     if !opts.report_path.is_empty() {
       @fs.write_string_to_file(
         opts.report_path,
@@ -472,18 +433,6 @@ fn run_cli(args : Array[String]) -> Unit raise {
     if !opts.out_path.is_empty() {
       save_assignment_pairs_csv(opts.out_path, res)
     }
-    if !opts.svg_path.is_empty() {
-      let svg = @lap.export_assignment_svg(mat, res, title=opts.title) catch {
-        e => fail(@lap.format_error(e))
-      }
-      @fs.write_string_to_file(opts.svg_path, svg)
-    }
-    if !opts.html_path.is_empty() {
-      let html = @lap.export_assignment_html(mat, res, title=opts.title, cert~) catch {
-        e => fail(@lap.format_error(e))
-      }
-      @fs.write_string_to_file(opts.html_path, html)
-    }
     if !opts.report_path.is_empty() {
       @fs.write_string_to_file(
         opts.report_path,
@@ -497,7 +446,7 @@ fn run_cli(args : Array[String]) -> Unit raise {
       fail("kbest requires --in <cost.npy|csv>")
     }
     let mat = load_cost_auto(opts.in_path, opts.has_header)
-    let results = @lap.k_best_assignments(mat, opts.k, maximize=opts.maximize) catch {
+    let results = @lap.murty_k_best(mat, opts.k, maximize=opts.maximize) catch {
       e => fail(@lap.format_error(e))
     }
     println("kbest: count=\{results.length()}")
@@ -518,19 +467,15 @@ fn run_cli(args : Array[String]) -> Unit raise {
       e => fail(@lap.format_error(e))
     }
     let res = if opts.mode_name == "cardinality" || opts.mode_name == "hk" {
-      @lap.maximum_bipartite_matching(g)
+      @lap.hopcroft_karp(g)
     } else {
-      @lap.min_weight_full_bipartite_matching(g, maximize=opts.maximize) catch {
+      @lap.sparse_min_cost_assignment(g, maximize=opts.maximize) catch {
         e => fail(@lap.format_error(e))
       }
     }
     println(
       "sparse (\{opts.mode_name}): cardinality=\{res.cardinality} total_weight=\{res.total_weight}",
     )
-    if !opts.svg_path.is_empty() {
-      let svg = @lap.export_bipartite_svg(g, res, title=opts.title)
-      @fs.write_string_to_file(opts.svg_path, svg)
-    }
     if !opts.report_path.is_empty() {
       @fs.write_string_to_file(
         opts.report_path,
@@ -547,7 +492,7 @@ fn run_cli(args : Array[String]) -> Unit raise {
     let (n, edges) = @lap.parse_dimacs_edges(text, one_indexed=opts.one_indexed) catch {
       e => fail(@lap.format_error(e))
     }
-    let res = @lap.max_weight_matching(
+    let res = @lap.blossom_max_weight_matching(
       n,
       edges,
       max_cardinality=opts.max_cardinality,
@@ -557,10 +502,6 @@ fn run_cli(args : Array[String]) -> Unit raise {
     println(
       "blossom: vertices=\{n} cardinality=\{res.cardinality} total_weight=\{res.total_weight}",
     )
-    if !opts.svg_path.is_empty() {
-      let svg = @lap.export_graph_matching_svg(n, edges, res, title=opts.title)
-      @fs.write_string_to_file(opts.svg_path, svg)
-    }
     if !opts.report_path.is_empty() {
       @fs.write_string_to_file(
         opts.report_path,
@@ -588,7 +529,7 @@ fn run_cli(args : Array[String]) -> Unit raise {
       Some(v) => v
       None => def_t
     }
-    let res = @lap.solve_min_cost_max_flow(net, s, t, flow_limit=opts.limit) catch {
+    let res = @lap.min_cost_max_flow(net, s, t, flow_limit=opts.limit) catch {
       e => fail(@lap.format_error(e))
     }
     println(
@@ -641,13 +582,13 @@ fn run_cli(args : Array[String]) -> Unit raise {
       None => def_t
     }
     let json_str = if cmd == "maxflow" {
-      let res = @lap.max_flow_dinic(net, s, t) catch {
+      let res = @lap.dinic_max_flow(net, s, t) catch {
         e => fail(@lap.format_error(e))
       }
       println("maxflow: source=\{s} sink=\{t} total_flow=\{res.total_flow}")
       @lap.format_flow_json(res)
     } else {
-      let (mf, mask, cut_edges) = @lap.min_cut_dinic(net, s, t) catch {
+      let (mf, mask, cut_edges) = @lap.dinic_min_cut(net, s, t) catch {
         e => fail(@lap.format_error(e))
       }
       println(
@@ -702,7 +643,7 @@ fn run_cli(args : Array[String]) -> Unit raise {
         e => fail(@lap.format_error(e))
       }
     }
-    let res = @lap.bipartite_min_vertex_cover(g) catch {
+    let res = @lap.bipartite_konig_cover(g) catch {
       e => fail(@lap.format_error(e))
     }
     println(
@@ -730,7 +671,7 @@ fn run_cli(args : Array[String]) -> Unit raise {
     let a = load_vector_auto(opts.a_path)
     let b = load_vector_auto(opts.b_path)
     if cmd == "sinkhorn" {
-      let res = @lap.optimal_transport_sinkhorn(
+      let res = @lap.sinkhorn_knopp(
         a,
         b,
         cost,
@@ -753,7 +694,7 @@ fn run_cli(args : Array[String]) -> Unit raise {
         )
       }
     } else {
-      let res = @lap.optimal_transport_emd(a, b, cost) catch {
+      let res = @lap.earth_movers_distance(a, b, cost) catch {
         e => fail(@lap.format_error(e))
       }
       println("emd: total_cost=\{res.total_cost} total_mass=\{res.total_mass}")
@@ -782,7 +723,7 @@ fn run_cli(args : Array[String]) -> Unit raise {
     } else {
       Some(load_vector_auto(opts.vw_path))
     }
-    let d = @lap.wasserstein_distance_1d(u, v, u_weights=uw, v_weights=vw) catch {
+    let d = @lap.wasserstein_1d(u, v, u_weights=uw, v_weights=vw) catch {
       e => fail(@lap.format_error(e))
     }
     println("wasserstein1d: distance=\{d}")

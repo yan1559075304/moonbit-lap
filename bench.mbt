@@ -532,8 +532,8 @@ pub fn run_benchmark_suite(
   let (net, s, t) = make_layered_flow_network(6, 10, seed=seed + 6UL)
   let mcmf = min_cost_max_flow(net, s, t)
   verify_flow_conservation(net, mcmf)
-  let mc = min_cut(net, s, t)
-  let flow_ok = approx_eq(mcmf.total_flow, mc.cut_capacity, tol=1.0e-7)
+  let (cut_f, _, _) = dinic_min_cut(net, s, t)
+  let flow_ok = approx_eq(mcmf.total_flow, cut_f, tol=1.0e-7)
   all_ok = all_ok && flow_ok
   cases.push({
     name: "mcmf_layered_62n",
