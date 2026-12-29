@@ -1,4 +1,41 @@
 ///|
+priv suberror CliError {
+  CliError(String)
+}
+
+///|
+fn read_bytes_safe(path : String) -> Bytes raise {
+  @fs.read_file_to_bytes(path) catch {
+    @fs.IOError::IOError(msg) =>
+      raise CliError("Cannot read file '\{path}': \{msg}")
+  }
+}
+
+///|
+fn read_text_safe(path : String) -> String raise {
+  @fs.read_file_to_string(path) catch {
+    @fs.IOError::IOError(msg) =>
+      raise CliError("Cannot read file '\{path}': \{msg}")
+  }
+}
+
+///|
+fn write_bytes_safe(path : String, data : Bytes) -> Unit raise {
+  @fs.write_bytes_to_file(path, data) catch {
+    @fs.IOError::IOError(msg) =>
+      raise CliError("Cannot write file '\{path}': \{msg}")
+  }
+}
+
+///|
+fn write_text_safe(path : String, text : String) -> Unit raise {
+  @fs.write_string_to_file(path, text) catch {
+    @fs.IOError::IOError(msg) =>
+      raise CliError("Cannot write file '\{path}': \{msg}")
+  }
+}
+
+///|
 fn print_usage() -> Unit {
   println(
     "moonbit-lap CLI (Linear Assignment, Graph Matching, Network Flow & Optimal Transport)",
@@ -60,14 +97,14 @@ fn ends_with_ci(path : String, suffix : String) -> Bool {
 ///|
 fn load_cost_auto(path : String, has_header : Bool) -> @lap.CostMatrix raise {
   if ends_with_ci(path, ".npy") {
-    let raw = @fs.read_file_to_bytes(path)
+    let raw = read_bytes_safe(path)
     @lap.parse_npy_2d(raw) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
   } else {
-    let text = @fs.read_file_to_string(path)
+    let text = read_text_safe(path)
     @lap.parse_cost_csv(text, has_header~) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
   }
 }
@@ -80,28 +117,28 @@ fn save_cost_auto(
 ) -> Unit raise {
   if ends_with_ci(path, ".npy") {
     let bytes = @lap.serialize_npy_2d(mat, fortran_order~) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
-    @fs.write_bytes_to_file(path, bytes)
+    write_bytes_safe(path, bytes)
   } else {
     let csv = @lap.format_cost_csv(mat) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
-    @fs.write_string_to_file(path, csv)
+    write_text_safe(path, csv)
   }
 }
 
 ///|
 fn load_vector_auto(path : String) -> Array[Double] raise {
   if ends_with_ci(path, ".npy") {
-    let raw = @fs.read_file_to_bytes(path)
+    let raw = read_bytes_safe(path)
     @lap.parse_npy_1d(raw) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
   } else {
-    let text = @fs.read_file_to_string(path)
+    let text = read_text_safe(path)
     @lap.parse_vector_csv(text) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
   }
 }
@@ -116,7 +153,7 @@ fn save_assignment_pairs_csv(
   for k = 0; k < res.row_ind.length(); k = k + 1 {
     sb.write_string("\{res.row_ind[k]},\{res.col_ind[k]}\n")
   }
-  @fs.write_string_to_file(path, sb.to_string())
+  write_text_safe(path, sb.to_string())
 }
 
 ///|
@@ -131,7 +168,9 @@ fn parse_solver(s : String) -> @lap.LapSolver raise {
   } else if low == "flow" || low == "mcmf" {
     FlowSsp
   } else {
-    fail("Unknown solver '\{s}' (expected jv, hungarian, sparse, or flow)")
+    raise CliError(
+      "Unknown solver '\{s}' (expected jv, hungarian, sparse, or flow)",
+    )
   }
 }
 
@@ -201,13 +240,13 @@ fn default_cli_opts() -> CliOpts {
 fn parse_u64_dec(s : String) -> UInt64 raise {
   let trimmed = s.trim()
   if trimmed.is_empty() {
-    fail("Empty integer flag")
+    raise CliError("Empty integer flag")
   }
   let mut acc = 0UL
   for ch in trimmed {
     let code = ch.to_int()
     if code < 48 || code > 57 {
-      fail("Invalid unsigned integer '\{s}'")
+      raise CliError("Invalid unsigned integer '\{s}'")
     }
     acc = acc * 10UL + (code - 48).to_uint64()
   }
@@ -217,9 +256,27 @@ fn parse_u64_dec(s : String) -> UInt64 raise {
 ///|
 fn next_val(args : Array[String], i : Int32, flag : String) -> String raise {
   if i + 1 >= args.length() {
-    fail("Missing value after flag \{flag}")
+    raise CliError("Missing value after flag \{flag}")
   }
   args[i + 1]
+}
+
+///|
+fn parse_i32_flag(raw : String, flag : String) -> Int32 raise {
+  @string.parse_int(raw.trim()) catch {
+    _ => raise CliError("Invalid integer value for \{flag}: '\{raw}'")
+  }
+}
+
+///|
+fn parse_f64_flag(raw : String, flag : String) -> Double raise {
+  let v = @string.parse_double(raw.trim()) catch {
+    _ => raise CliError("Invalid numeric value for \{flag}: '\{raw}'")
+  }
+  if @lap.is_nan_f64(v) {
+    raise CliError("NaN is not valid for \{flag}")
+  }
+  v
 }
 
 ///|
@@ -311,38 +368,38 @@ fn parse_args(args : Array[String]) -> (String, CliOpts) raise {
         i = i + 1
       }
       "--k" => {
-        opts.k = @string.parse_int(next_val(args, i, f))
+        opts.k = parse_i32_flag(next_val(args, i, f), f)
         i = i + 2
       }
       "--source" => {
-        opts.source = Some(@string.parse_int(next_val(args, i, f)))
+        opts.source = Some(parse_i32_flag(next_val(args, i, f), f))
         i = i + 2
       }
       "--sink" => {
-        opts.sink = Some(@string.parse_int(next_val(args, i, f)))
+        opts.sink = Some(parse_i32_flag(next_val(args, i, f), f))
         i = i + 2
       }
       "--limit" => {
-        opts.limit = Some(@string.parse_double(next_val(args, i, f)))
+        opts.limit = Some(parse_f64_flag(next_val(args, i, f), f))
         i = i + 2
       }
       "--reg" => {
-        opts.reg = @string.parse_double(next_val(args, i, f))
+        opts.reg = parse_f64_flag(next_val(args, i, f), f)
         i = i + 2
       }
       "--max-iter" => {
-        opts.max_iter = @string.parse_int(next_val(args, i, f))
+        opts.max_iter = parse_i32_flag(next_val(args, i, f), f)
         i = i + 2
       }
       "--tol" => {
-        opts.tol = @string.parse_double(next_val(args, i, f))
+        opts.tol = parse_f64_flag(next_val(args, i, f), f)
         i = i + 2
       }
       "--seed" => {
         opts.seed = parse_u64_dec(next_val(args, i, f))
         i = i + 2
       }
-      _ => fail("Unknown flag: '\{f}'")
+      _ => raise CliError("Unknown flag: '\{f}'")
     }
   }
   (cmd, opts)
@@ -357,37 +414,38 @@ fn run_cli(args : Array[String]) -> Unit raise {
   }
   if cmd == "benchmark" {
     let report = @lap.run_benchmark_suite(seed=opts.seed) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
     println(@lap.format_benchmark_text(report))
     if !opts.report_path.is_empty() {
-      @fs.write_string_to_file(
-        opts.report_path,
-        @lap.format_benchmark_json(report),
-      )
+      write_text_safe(opts.report_path, @lap.format_benchmark_json(report))
     }
     if !report.all_verified {
-      fail("One or more benchmark invariants failed")
+      raise CliError("One or more benchmark invariants failed")
     }
     return
   }
   if cmd == "demo" {
     let mat = @lap.make_metric_assignment_problem(6, dim=2, seed=opts.seed) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
     let jv = @lap.linear_sum_assignment(mat) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
-    let km = @lap.hungarian_solve(mat) catch { e => fail(@lap.format_error(e)) }
+    let km = @lap.hungarian_solve(mat) catch {
+      e => raise CliError(@lap.format_error(e))
+    }
     let cert = @lap.verify_duality(mat, km) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
-    let kb = @lap.murty_k_best(mat, 3) catch { e => fail(@lap.format_error(e)) }
+    let kb = @lap.murty_k_best(mat, 3) catch {
+      e => raise CliError(@lap.format_error(e))
+    }
     println(
       "demo 6x6 metric assignment: jv_cost=\{jv.total_cost}, hungarian_cost=\{km.total_cost}, certified=\{cert.certified}, 2nd_best=\{kb[1].assignment.total_cost}, 3rd_best=\{kb[2].assignment.total_cost}",
     )
     if !opts.report_path.is_empty() {
-      @fs.write_string_to_file(
+      write_text_safe(
         opts.report_path,
         @lap.format_assignment_json(km, cert=Some(cert)),
       )
@@ -396,7 +454,7 @@ fn run_cli(args : Array[String]) -> Unit raise {
   }
   if cmd == "npy-roundtrip" {
     if opts.in_path.is_empty() || opts.out_path.is_empty() {
-      fail("npy-roundtrip requires --in and --out")
+      raise CliError("npy-roundtrip requires --in and --out")
     }
     let mat = load_cost_auto(opts.in_path, opts.has_header)
     save_cost_auto(opts.out_path, mat, opts.fortran_order)
@@ -405,7 +463,7 @@ fn run_cli(args : Array[String]) -> Unit raise {
   }
   if cmd == "lap" || cmd == "jv" || cmd == "hungarian" {
     if opts.in_path.is_empty() {
-      fail("\{cmd} requires --in <cost.npy|csv>")
+      raise CliError("\{cmd} requires --in <cost.npy|csv>")
     }
     let mat = load_cost_auto(opts.in_path, opts.has_header)
     let solver = if cmd == "hungarian" {
@@ -416,12 +474,12 @@ fn run_cli(args : Array[String]) -> Unit raise {
       parse_solver(opts.solver_name)
     }
     let res = @lap.linear_sum_assignment(mat, maximize=opts.maximize, solver~) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
     let cert : @lap.DualCertificate? = if res.u.length() == mat.rows &&
       res.v.length() == mat.cols {
       let c = @lap.verify_duality(mat, res) catch {
-        e => fail(@lap.format_error(e))
+        e => raise CliError(@lap.format_error(e))
       }
       Some(c)
     } else {
@@ -434,50 +492,44 @@ fn run_cli(args : Array[String]) -> Unit raise {
       save_assignment_pairs_csv(opts.out_path, res)
     }
     if !opts.report_path.is_empty() {
-      @fs.write_string_to_file(
-        opts.report_path,
-        @lap.format_assignment_json(res, cert~),
-      )
+      write_text_safe(opts.report_path, @lap.format_assignment_json(res, cert~))
     }
     return
   }
   if cmd == "kbest" {
     if opts.in_path.is_empty() {
-      fail("kbest requires --in <cost.npy|csv>")
+      raise CliError("kbest requires --in <cost.npy|csv>")
     }
     let mat = load_cost_auto(opts.in_path, opts.has_header)
     let results = @lap.murty_k_best(mat, opts.k, maximize=opts.maximize) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
     println("kbest: count=\{results.length()}")
     if !opts.report_path.is_empty() {
-      @fs.write_string_to_file(
-        opts.report_path,
-        @lap.format_kbest_json(results),
-      )
+      write_text_safe(opts.report_path, @lap.format_kbest_json(results))
     }
     return
   }
   if cmd == "sparse" {
     if opts.in_path.is_empty() {
-      fail("sparse requires --in <bipartite.dimacs>")
+      raise CliError("sparse requires --in <bipartite.dimacs>")
     }
-    let text = @fs.read_file_to_string(opts.in_path)
+    let text = read_text_safe(opts.in_path)
     let g = @lap.parse_dimacs_bipartite(text, one_indexed=opts.one_indexed) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
     let res = if opts.mode_name == "cardinality" || opts.mode_name == "hk" {
       @lap.hopcroft_karp(g)
     } else {
       @lap.sparse_min_cost_assignment(g, maximize=opts.maximize) catch {
-        e => fail(@lap.format_error(e))
+        e => raise CliError(@lap.format_error(e))
       }
     }
     println(
       "sparse (\{opts.mode_name}): cardinality=\{res.cardinality} total_weight=\{res.total_weight}",
     )
     if !opts.report_path.is_empty() {
-      @fs.write_string_to_file(
+      write_text_safe(
         opts.report_path,
         @lap.format_bipartite_matching_json(res),
       )
@@ -486,40 +538,37 @@ fn run_cli(args : Array[String]) -> Unit raise {
   }
   if cmd == "blossom" {
     if opts.in_path.is_empty() {
-      fail("blossom requires --in <graph.dimacs>")
+      raise CliError("blossom requires --in <graph.dimacs>")
     }
-    let text = @fs.read_file_to_string(opts.in_path)
+    let text = read_text_safe(opts.in_path)
     let (n, edges) = @lap.parse_dimacs_edges(text, one_indexed=opts.one_indexed) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
     let res = @lap.blossom_max_weight_matching(
       n,
       edges,
       max_cardinality=opts.max_cardinality,
     ) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
     println(
       "blossom: vertices=\{n} cardinality=\{res.cardinality} total_weight=\{res.total_weight}",
     )
     if !opts.report_path.is_empty() {
-      @fs.write_string_to_file(
-        opts.report_path,
-        @lap.format_general_matching_json(res),
-      )
+      write_text_safe(opts.report_path, @lap.format_general_matching_json(res))
     }
     return
   }
   if cmd == "flow" {
     if opts.in_path.is_empty() {
-      fail("flow requires --in <net.dimacs>")
+      raise CliError("flow requires --in <net.dimacs>")
     }
-    let text = @fs.read_file_to_string(opts.in_path)
+    let text = read_text_safe(opts.in_path)
     let (net, def_s, def_t) = @lap.parse_dimacs_flow(
       text,
       one_indexed=opts.one_indexed,
     ) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
     let s = match opts.source {
       Some(v) => v
@@ -530,39 +579,39 @@ fn run_cli(args : Array[String]) -> Unit raise {
       None => def_t
     }
     let res = @lap.min_cost_max_flow(net, s, t, flow_limit=opts.limit) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
     println(
       "flow: source=\{s} sink=\{t} total_flow=\{res.total_flow} total_cost=\{res.total_cost}",
     )
     if !opts.report_path.is_empty() {
-      @fs.write_string_to_file(opts.report_path, @lap.format_flow_json(res))
+      write_text_safe(opts.report_path, @lap.format_flow_json(res))
     }
     return
   }
   if cmd == "maxflow" || cmd == "mincut" {
     if opts.in_path.is_empty() {
-      fail("\{cmd} requires --in <net.dimacs|adj.csv>")
+      raise CliError("\{cmd} requires --in <net.dimacs|adj.csv>")
     }
-    let text = @fs.read_file_to_string(opts.in_path)
+    let text = read_text_safe(opts.in_path)
     let (net, def_s, def_t) = if ends_with_ci(opts.in_path, ".csv") {
       let mat = @lap.parse_cost_csv(text, has_header=opts.has_header) catch {
-        e => fail(@lap.format_error(e))
+        e => raise CliError(@lap.format_error(e))
       }
       if mat.rows != mat.cols || mat.rows < 2 {
-        fail(
+        raise CliError(
           "CSV capacity matrix for \{cmd} must be square with >= 2 vertices, got (\{mat.rows}x\{mat.cols})",
         )
       }
       let net = @lap.FlowNetwork::new(mat.rows) catch {
-        e => fail(@lap.format_error(e))
+        e => raise CliError(@lap.format_error(e))
       }
       for r = 0; r < mat.rows; r = r + 1 {
         for c = 0; c < mat.cols; c = c + 1 {
           let cap = mat.get(r, c)
           if @lap.is_finite_f64(cap) && cap > 0.0 {
             net.add_edge(r, c, cap, 0.0) catch {
-              e => fail(@lap.format_error(e))
+              e => raise CliError(@lap.format_error(e))
             }
           }
         }
@@ -570,7 +619,7 @@ fn run_cli(args : Array[String]) -> Unit raise {
       (net, 0, mat.rows - 1)
     } else {
       @lap.parse_dimacs_flow(text, one_indexed=opts.one_indexed) catch {
-        e => fail(@lap.format_error(e))
+        e => raise CliError(@lap.format_error(e))
       }
     }
     let s = match opts.source {
@@ -583,13 +632,13 @@ fn run_cli(args : Array[String]) -> Unit raise {
     }
     let json_str = if cmd == "maxflow" {
       let res = @lap.dinic_max_flow(net, s, t) catch {
-        e => fail(@lap.format_error(e))
+        e => raise CliError(@lap.format_error(e))
       }
       println("maxflow: source=\{s} sink=\{t} total_flow=\{res.total_flow}")
       @lap.format_flow_json(res)
     } else {
       let (mf, mask, cut_edges) = @lap.dinic_min_cut(net, s, t) catch {
-        e => fail(@lap.format_error(e))
+        e => raise CliError(@lap.format_error(e))
       }
       println(
         "mincut: source=\{s} sink=\{t} max_flow=\{mf} cut_edges=\{cut_edges.length()}",
@@ -597,21 +646,21 @@ fn run_cli(args : Array[String]) -> Unit raise {
       @lap.format_dinic_min_cut_json(s, t, mf, mask, cut_edges)
     }
     if !opts.out_path.is_empty() {
-      @fs.write_string_to_file(opts.out_path, json_str)
+      write_text_safe(opts.out_path, json_str)
     }
     if !opts.report_path.is_empty() {
-      @fs.write_string_to_file(opts.report_path, json_str)
+      write_text_safe(opts.report_path, json_str)
     }
     return
   }
   if cmd == "konig" {
     if opts.in_path.is_empty() {
-      fail("konig requires --in <bip.dimacs|mat.csv>")
+      raise CliError("konig requires --in <bip.dimacs|mat.csv>")
     }
-    let text = @fs.read_file_to_string(opts.in_path)
+    let text = read_text_safe(opts.in_path)
     let g = if ends_with_ci(opts.in_path, ".csv") {
       let mat = @lap.parse_cost_csv(text, has_header=opts.has_header) catch {
-        e => fail(@lap.format_error(e))
+        e => raise CliError(@lap.format_error(e))
       }
       let mut has_inf = false
       for v in mat.data {
@@ -622,7 +671,7 @@ fn run_cli(args : Array[String]) -> Unit raise {
       }
       if has_inf {
         @lap.SparseBipartiteGraph::from_cost_matrix(mat) catch {
-          e => fail(@lap.format_error(e))
+          e => raise CliError(@lap.format_error(e))
         }
       } else {
         let edges : Array[@lap.Edge] = []
@@ -635,26 +684,26 @@ fn run_cli(args : Array[String]) -> Unit raise {
           }
         }
         @lap.SparseBipartiteGraph::from_edges(mat.rows, mat.cols, edges) catch {
-          e => fail(@lap.format_error(e))
+          e => raise CliError(@lap.format_error(e))
         }
       }
     } else {
       @lap.parse_dimacs_bipartite(text, one_indexed=opts.one_indexed) catch {
-        e => fail(@lap.format_error(e))
+        e => raise CliError(@lap.format_error(e))
       }
     }
     let res = @lap.bipartite_konig_cover(g) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
     println(
       "konig: cover_size=\{res.cover_size} independent_set_size=\{res.independent_set_size} matching_cardinality=\{res.matching_cardinality} verified=\{res.verified}",
     )
     let json_str = @lap.format_konig_cover_json(res)
     if !opts.out_path.is_empty() {
-      @fs.write_string_to_file(opts.out_path, json_str)
+      write_text_safe(opts.out_path, json_str)
     }
     if !opts.report_path.is_empty() {
-      @fs.write_string_to_file(opts.report_path, json_str)
+      write_text_safe(opts.report_path, json_str)
     }
     return
   }
@@ -665,7 +714,9 @@ fn run_cli(args : Array[String]) -> Unit raise {
       opts.in_path
     }
     if c_path.is_empty() || opts.a_path.is_empty() || opts.b_path.is_empty() {
-      fail("\{cmd} requires --cost <c.npy|csv> --a <a.npy|csv> --b <b.npy|csv>")
+      raise CliError(
+        "\{cmd} requires --cost <c.npy|csv> --a <a.npy|csv> --b <b.npy|csv>",
+      )
     }
     let cost = load_cost_auto(c_path, opts.has_header)
     let a = load_vector_auto(opts.a_path)
@@ -679,7 +730,7 @@ fn run_cli(args : Array[String]) -> Unit raise {
         max_iter=opts.max_iter,
         tol=opts.tol,
       ) catch {
-        e => fail(@lap.format_error(e))
+        e => raise CliError(@lap.format_error(e))
       }
       println(
         "sinkhorn: transport_cost=\{res.transport_cost} marginal_error=\{res.marginal_error} converged=\{res.converged}",
@@ -688,28 +739,25 @@ fn run_cli(args : Array[String]) -> Unit raise {
         save_cost_auto(opts.out_path, res.plan, opts.fortran_order)
       }
       if !opts.report_path.is_empty() {
-        @fs.write_string_to_file(
-          opts.report_path,
-          @lap.format_sinkhorn_json(res),
-        )
+        write_text_safe(opts.report_path, @lap.format_sinkhorn_json(res))
       }
     } else {
       let res = @lap.earth_movers_distance(a, b, cost) catch {
-        e => fail(@lap.format_error(e))
+        e => raise CliError(@lap.format_error(e))
       }
       println("emd: total_cost=\{res.total_cost} total_mass=\{res.total_mass}")
       if !opts.out_path.is_empty() {
         save_cost_auto(opts.out_path, res.plan, opts.fortran_order)
       }
       if !opts.report_path.is_empty() {
-        @fs.write_string_to_file(opts.report_path, @lap.format_emd_json(res))
+        write_text_safe(opts.report_path, @lap.format_emd_json(res))
       }
     }
     return
   }
   if cmd == "wasserstein1d" {
     if opts.u_path.is_empty() || opts.v_path.is_empty() {
-      fail("wasserstein1d requires --u <u.npy|csv> --v <v.npy|csv>")
+      raise CliError("wasserstein1d requires --u <u.npy|csv> --v <v.npy|csv>")
     }
     let u = load_vector_auto(opts.u_path)
     let v = load_vector_auto(opts.v_path)
@@ -724,15 +772,39 @@ fn run_cli(args : Array[String]) -> Unit raise {
       Some(load_vector_auto(opts.vw_path))
     }
     let d = @lap.wasserstein_1d(u, v, u_weights=uw, v_weights=vw) catch {
-      e => fail(@lap.format_error(e))
+      e => raise CliError(@lap.format_error(e))
     }
     println("wasserstein1d: distance=\{d}")
     if !opts.report_path.is_empty() {
-      @fs.write_string_to_file(opts.report_path, "{\"distance\": \{d}}\n")
+      write_text_safe(opts.report_path, "{\"distance\": \{d}}\n")
     }
     return
   }
-  fail("Unknown command '\{cmd}'")
+  raise CliError("Unknown command '\{cmd}'")
+}
+
+///|
+fn one_line_error(err : Error) -> String {
+  let raw = match err {
+    @lap.LapError::InvalidShape(m) => "InvalidShape: \{m}"
+    @lap.LapError::InvalidParameter(m) => "InvalidParameter: \{m}"
+    @lap.LapError::Infeasible(m) => "Infeasible: \{m}"
+    @lap.LapError::NumericalError(m) => "NumericalError: \{m}"
+    @lap.LapError::IoError(m) => "IoError: \{m}"
+    @lap.LapError::UnsupportedFormat(m) => "UnsupportedFormat: \{m}"
+    CliError(m) => m
+    Failure::Failure(m) => m
+    _ => "\{err}"
+  }
+  let sb = StringBuilder()
+  for ch in raw {
+    if ch == '\n' || ch == '\r' {
+      sb.write_char(' ')
+    } else {
+      sb.write_char(ch)
+    }
+  }
+  sb.to_string().trim().to_owned()
 }
 
 ///|
@@ -740,8 +812,8 @@ fn main {
   let args = @env.args()
   run_cli(args) catch {
     e => {
-      println("Error: \{e}")
-      panic()
+      println("Error: \{one_line_error(e)}")
+      @env.exit(1)
     }
   }
 }
