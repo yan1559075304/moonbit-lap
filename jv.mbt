@@ -164,18 +164,15 @@ fn jv_solve_wide_min(
 }
 
 ///|
-/// Solves the dense rectangular Linear Sum Assignment Problem using the
-/// improved Jonker-Volgenant $O(N^3)$ shortest-augmenting-path algorithm.
-///
-/// Matches `scipy.optimize.linear_sum_assignment(cost, maximize=maximize)`:
-/// - Supports square, wide (`rows < cols`), and tall (`rows > cols`) matrices.
-/// - Supports negative finite weights.
-/// - `+Inf` represents forbidden edges when `maximize=false`; `-Inf` represents
-///   forbidden edges when `maximize=true`.
-/// - Raises `LapError::Infeasible` if no cardinality-`min(rows, cols)` matching exists.
-pub fn jv_solve(
+/// Shared preprocessing/postprocessing wrapper for wide-minimization dense LAP kernels.
+fn dispatch_rectangular_lap(
   cost : CostMatrix,
-  maximize~ : Bool = false,
+  maximize : Bool,
+  kernel : (Int32, Int32, Array[Double]) -> (
+    Array[Int32],
+    Array[Double],
+    Array[Double],
+  ) raise LapError,
 ) -> AssignmentResult raise LapError {
   cost.validate_no_nan()
   let nr = cost.rows
@@ -210,7 +207,7 @@ pub fn jv_solve(
       }
     }
   }
-  let (col4row_w, u_w, v_w) = jv_solve_wide_min(w_rows, w_cols, work)
+  let (col4row_w, u_w, v_w) = kernel(w_rows, w_cols, work)
   let k = w_rows
   let pairs : Array[(Int32, Int32)] = Array(capacity=k)
   for i = 0; i < k; i = i + 1 {
@@ -241,4 +238,21 @@ pub fn jv_solve(
     }
   }
   { row_ind, col_ind, total_cost, u: u_out, v: v_out, maximize, }
+}
+
+///|
+/// Solves the dense rectangular Linear Sum Assignment Problem using the
+/// improved Jonker-Volgenant $O(N^3)$ shortest-augmenting-path algorithm.
+///
+/// Matches `scipy.optimize.linear_sum_assignment(cost, maximize=maximize)`:
+/// - Supports square, wide (`rows < cols`), and tall (`rows > cols`) matrices.
+/// - Supports negative finite weights.
+/// - `+Inf` represents forbidden edges when `maximize=false`; `-Inf` represents
+///   forbidden edges when `maximize=true`.
+/// - Raises `LapError::Infeasible` if no cardinality-`min(rows, cols)` matching exists.
+pub fn jv_solve(
+  cost : CostMatrix,
+  maximize~ : Bool = false,
+) -> AssignmentResult raise LapError {
+  dispatch_rectangular_lap(cost, maximize, jv_solve_wide_min)
 }
