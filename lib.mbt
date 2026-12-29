@@ -204,12 +204,41 @@ pub fn solve_min_cost_max_flow(
 
 ///|
 /// Computes Dinic maximum s-t flow.
+pub fn max_flow_dinic(
+  net : FlowNetwork,
+  source : Int32,
+  sink : Int32,
+) -> MinCostFlowResult raise LapError {
+  dinic_max_flow(net, source, sink)
+}
+
+///|
+/// Computes Dinic maximum s-t flow (compatibility alias for `max_flow_dinic`).
 pub fn solve_max_flow(
   net : FlowNetwork,
   source : Int32,
   sink : Int32,
 ) -> MinCostFlowResult raise LapError {
-  max_flow_dinic(net, source, sink)
+  dinic_max_flow(net, source, sink)
+}
+
+///|
+/// Computes residual reachable S-T minimum cut via Dinic's algorithm, returning
+/// `(max_flow, s_side_mask, cut_edges)`.
+pub fn min_cut_dinic(
+  net : FlowNetwork,
+  source : Int32,
+  sink : Int32,
+) -> (Double, Array[Bool], Array[DirectedEdge]) raise LapError {
+  dinic_min_cut(net, source, sink)
+}
+
+///|
+/// Computes minimum vertex cover and maximum independent set on a bipartite graph via König's theorem.
+pub fn bipartite_min_vertex_cover(
+  graph : SparseBipartiteGraph,
+) -> KonigCoverResult raise LapError {
+  bipartite_konig_cover(graph)
 }
 
 ///|

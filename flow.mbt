@@ -353,88 +353,6 @@ pub fn min_cost_max_flow(
 }
 
 ///|
-/// Computes maximum s-t flow using Dinic's algorithm (BFS level graph + current-arc DFS).
-pub fn max_flow_dinic(
-  net : FlowNetwork,
-  source : Int32,
-  sink : Int32,
-) -> MinCostFlowResult raise LapError {
-  validate_source_sink(net, source, sink)
-  let n = net.num_nodes
-  let (adj, edge_loc) = build_residual_graph(net)
-  let eps = 1.0e-12
-  let level = Array::make(n, -1)
-  let iter = Array::make(n, 0)
-  let queue : Array[Int32] = []
-  fn bfs() -> Bool {
-    for i = 0; i < n; i = i + 1 {
-      level[i] = -1
-    }
-    level[source] = 0
-    queue.clear()
-    queue.push(source)
-    let mut head = 0
-    while head < queue.length() {
-      let v = queue[head]
-      head = head + 1
-      for edge in adj[v] {
-        if edge.cap > eps && level[edge.to] < 0 {
-          level[edge.to] = level[v] + 1
-          queue.push(edge.to)
-        }
-      }
-    }
-    level[sink] >= 0
-  }
-
-  fn dfs(v : Int32, pushed : Double) -> Double {
-    if pushed <= eps || v == sink {
-      return pushed
-    }
-    let list = adj[v]
-    while iter[v] < list.length() {
-      let idx = iter[v]
-      let edge = list[idx]
-      if edge.cap > eps && level[v] + 1 == level[edge.to] {
-        let avail = if pushed < edge.cap { pushed } else { edge.cap }
-        let tr = dfs(edge.to, avail)
-        if tr > eps {
-          adj[v][idx].cap = adj[v][idx].cap - tr
-          adj[edge.to][edge.rev].cap = adj[edge.to][edge.rev].cap + tr
-          return tr
-        }
-      }
-      iter[v] = iter[v] + 1
-    }
-    0.0
-  }
-
-  let mut total_flow = 0.0
-  while bfs() {
-    for i = 0; i < n; i = i + 1 {
-      iter[i] = 0
-    }
-    while true {
-      let pushed = dfs(source, pos_inf())
-      if pushed <= eps {
-        break
-      }
-      total_flow = total_flow + pushed
-    }
-  }
-  let edge_flows : Array[Double] = Array(capacity=net.orig_edges.length())
-  let mut total_cost = 0.0
-  for i = 0; i < net.orig_edges.length(); i = i + 1 {
-    let (u, idx) = edge_loc[i]
-    let raw_f = net.orig_edges[i].capacity - adj[u][idx].cap
-    let f = if abs_f64(raw_f) <= eps { 0.0 } else { raw_f }
-    edge_flows.push(f)
-    total_cost = total_cost + f * net.orig_edges[i].cost
-  }
-  { total_flow, total_cost, edge_flows, source, sink, }
-}
-
-///|
 /// Computes a minimum s-t cut via residual reachability after Dinic's max-flow.
 pub fn min_cut(
   net : FlowNetwork,
@@ -443,7 +361,7 @@ pub fn min_cut(
 ) -> MinCutResult raise LapError {
   validate_source_sink(net, source, sink)
   let n = net.num_nodes
-  let res = max_flow_dinic(net, source, sink)
+  let res = dinic_max_flow(net, source, sink)
   // Reconstruct residual reachability from source using res.edge_flows.
   let (adj, _) = build_residual_graph(net)
   for i = 0; i < net.orig_edges.length(); i = i + 1 {
