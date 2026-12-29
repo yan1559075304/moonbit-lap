@@ -216,6 +216,14 @@ pub fn min_cost_max_flow(
   let n = net.num_nodes
   let (adj, edge_loc) = build_residual_graph(net)
   let eps = 1.0e-12
+  let mut cost_scale = 0.0
+  for e in net.orig_edges {
+    let ac = abs_f64(e.cost)
+    if is_finite_f64(ac) && ac > cost_scale {
+      cost_scale = ac
+    }
+  }
+  let spfa_eps = if cost_scale > 0.0 { 1.0e-12 * cost_scale } else { 0.0 }
   let inf = pos_inf()
   let pot = Array::make(n, 0.0)
   let mut has_neg_cost = false
@@ -235,14 +243,22 @@ pub fn min_cost_max_flow(
     q.push(source)
     in_q[source] = true
     let mut head = 0
+    let max_pops = n * (net.orig_edges.length() + 1) + 1
+    let mut pops = 0
     while head < q.length() {
       let u = q[head]
       head = head + 1
       in_q[u] = false
+      pops = pops + 1
+      if pops > max_pops {
+        raise LapError::NumericalError(
+          "Negative-cost cycle or numerical drift in SPFA from source \{source}",
+        )
+      }
       for edge in adj[u] {
         if edge.cap > eps {
           let nd = spfa_dist[u] + edge.cost
-          if nd < spfa_dist[edge.to] - 1.0e-12 {
+          if nd < spfa_dist[edge.to] - spfa_eps {
             spfa_dist[edge.to] = nd
             if !in_q[edge.to] {
               relax_cnt[edge.to] = relax_cnt[edge.to] + 1
@@ -292,7 +308,7 @@ pub fn min_cost_max_flow(
             let edge = list[idx]
             if edge.cap > eps {
               let mut rc = edge.cost + pu - pot[edge.to]
-              if rc < 0.0 && rc > -1.0e-11 {
+              if rc < 0.0 {
                 rc = 0.0
               }
               let nd = d + rc

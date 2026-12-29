@@ -80,3 +80,17 @@ test "Exact EMD reduces to JV on uniform square assignment and matches 1D Wasser
   let emd1d = @lap.earth_movers_distance(w1, w2, c1d)
   assert_true(@lap.approx_eq(w_dist, emd1d.total_cost, tol=1.0e-9))
 }
+
+///|
+test "Regression: large-scale 3x3 EMD with non-terminating fractional masses terminates with exact cost" {
+  let cost = @lap.CostMatrix::from_rows([
+    [182738.1, 176559.6, 13054.1],
+    [109421.7, 166997.6, 16886.4],
+    [76363.0, 101739.4, 65109.1],
+  ])
+  let a = [7.0, 9.0, 4.0]
+  let b = [8.0, 2.0, 5.0]
+  let emd = @lap.earth_movers_distance(a, b, cost)
+  assert_true(@lap.approx_eq(emd.total_mass, 1.0, tol=1.0e-12))
+  assert_true(@lap.approx_eq(emd.total_cost, 74766.97166666666, tol=1.0e-6))
+}

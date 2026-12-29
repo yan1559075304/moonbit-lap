@@ -255,7 +255,7 @@ fn sparse_solve_wide_min(
     for p = start0; p < stop0; p = p + 1 {
       let j = g.col_idx[p]
       let mut rc = sign * g.weights[p] - u[cur_row] - v[j]
-      if rc < 0.0 && rc > -1.0e-11 {
+      if rc < 0.0 {
         rc = 0.0
       }
       if rc < dist[j] {
@@ -293,7 +293,7 @@ fn sparse_solve_wide_min(
               continue
             }
             let mut rc = sign * g.weights[p] - u_nr - v[j2]
-            if rc < 0.0 && rc > -1.0e-11 {
+            if rc < 0.0 {
               rc = 0.0
             }
             let nd = d + rc
