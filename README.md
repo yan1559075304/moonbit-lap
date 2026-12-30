@@ -144,7 +144,7 @@ moon test --deny-warn --target all
 moon build --target all
 ```
 
-Run the 544-case randomized Python oracle verification suite (120 LAP across all 4 solvers & `1e-9`–`1e9` scales vs `scipy.optimize.linear_sum_assignment` + LP dual checks; 105 EMD incl. `1e-9`–`1e9` & 3×3 fractional-mass matrix vs HiGHS LP; 102 Dinic maxflow/mincut incl. `1e9` fractional capacities & 20,000-node chain vs `scipy.sparse.csgraph.maximum_flow`; 100 Murty K-best vs exact enumeration; 100 Edmonds Blossom vs exact bitmask DP; Sparse/König/MCMF/Sinkhorn/Wasserstein-1D/NPY/Benchmark checks; and CLI exit-code-1 error checks):
+Run the 930-case randomized Python oracle verification suite (`scripts/oracle_verify.py`, covering 120 LAP across all 4 solvers & `1e-9`–`1e9` scales vs `scipy.optimize.linear_sum_assignment` + LP dual checks; 105 EMD incl. `1e-9`–`1e9` & 3×3 fractional-mass matrix vs HiGHS LP; 102 Dinic maxflow/mincut incl. `1e9` fractional capacities & 20,000-node chain vs `scipy.sparse.csgraph.maximum_flow`; 100 Murty K-best vs exact enumeration; 100 Edmonds Blossom vs exact bitmask DP; 265 mixed-scale `1e15`/`1e14`/`1e13`/`1e12` stress checks; 121 fractional negative-cycle & zero-cycle checks vs `fractions.Fraction`; Sparse/König/MCMF/Sinkhorn/Wasserstein-1D/NPY/Benchmark checks; and CLI exit-code-1 error checks):
 
 ```bash
 python3 scripts/oracle_verify.py
@@ -155,6 +155,10 @@ python3 scripts/oracle_verify.py
 ## License & Upstream Attribution
 
 Licensed under the **Apache License, Version 2.0** (see [LICENSE](LICENSE) and [NOTICE](NOTICE)).
+
+### Contributors & Commit History
+
+This repository is owned, maintained, and submitted by **`yan1559075304`**. Historical commits authored under local git username `uiwcvh-art` represent collaborative development work on the core solvers, tests, and oracle suite alongside `yan1559075304`.
 
 Algorithmic references acknowledged in `NOTICE`:
 - **SciPy** (`BSD-3-Clause`): `linear_sum_assignment` (Jonker-Volgenant rectangular LSAP) & `csgraph` bipartite matching.
