@@ -195,3 +195,96 @@ test "verify_duality rejects suboptimal forged assignments even with 1e10 outlie
   }
   assert_true(strict_check is Err(NumericalError(_)))
 }
+
+///|
+test "verify_duality enforces rectangular dual sign constraints on matched and unmatched excess vertices" {
+  // 1. Minimal wide minimize counterexample (1x2): opt=1 at col 0; forged col 1 cost 10 with v=[0, 10].
+  let wide_min = @lap.CostMatrix::from_rows([[1.0, 10.0]])
+  let opt_wm = @lap.hungarian_solve(wide_min)
+  assert_true(@lap.approx_eq(opt_wm.total_cost, 1.0, tol=1.0e-9))
+  assert_true(@lap.verify_duality(wide_min, opt_wm).certified)
+  let forged_wm : @lap.AssignmentResult = {
+    row_ind: [0],
+    col_ind: [1],
+    total_cost: 10.0,
+    u: [0.0],
+    v: [0.0, 10.0],
+    maximize: false,
+  }
+  let cert_wm = @lap.verify_duality(wide_min, forged_wm)
+  assert_false(cert_wm.certified)
+  assert_true(cert_wm.max_dual_violation >= 9.9)
+
+  // 2. Wide maximize counterexample (1x2): opt=10 at col 0; forged col 1 cost 1 with u=[10], v=[0, -9].
+  let wide_max = @lap.CostMatrix::from_rows([[10.0, 1.0]])
+  let opt_wx = @lap.hungarian_solve(wide_max, maximize=true)
+  assert_true(@lap.verify_duality(wide_max, opt_wx).certified)
+  let forged_wx : @lap.AssignmentResult = {
+    row_ind: [0],
+    col_ind: [1],
+    total_cost: 1.0,
+    u: [10.0],
+    v: [0.0, -9.0],
+    maximize: true,
+  }
+  let cert_wx = @lap.verify_duality(wide_max, forged_wx)
+  assert_false(cert_wx.certified)
+  assert_true(cert_wx.max_dual_violation >= 8.9)
+
+  // 3. Minimal tall minimize counterexample (2x1): opt=1 at row 0; forged row 1 cost 10 with u=[0, 10], v=[0].
+  let tall_min = @lap.CostMatrix::from_rows([[1.0], [10.0]])
+  let opt_tm = @lap.hungarian_solve(tall_min)
+  assert_true(@lap.verify_duality(tall_min, opt_tm).certified)
+  let forged_tm : @lap.AssignmentResult = {
+    row_ind: [1],
+    col_ind: [0],
+    total_cost: 10.0,
+    u: [0.0, 10.0],
+    v: [0.0],
+    maximize: false,
+  }
+  assert_false(@lap.verify_duality(tall_min, forged_tm).certified)
+
+  // 4. Minimal tall maximize counterexample (2x1): opt=10 at row 0; forged row 1 cost 1 with u=[0, -9], v=[10].
+  let tall_max = @lap.CostMatrix::from_rows([[10.0], [1.0]])
+  let opt_tx = @lap.hungarian_solve(tall_max, maximize=true)
+  assert_true(@lap.verify_duality(tall_max, opt_tx).certified)
+  let forged_tx : @lap.AssignmentResult = {
+    row_ind: [1],
+    col_ind: [0],
+    total_cost: 1.0,
+    u: [0.0, -9.0],
+    v: [10.0],
+    maximize: true,
+  }
+  assert_false(@lap.verify_duality(tall_max, forged_tx).certified)
+
+  // 5. Unmatched excess column must have zero dual slack even if sign <= 0.
+  let forged_unmatched_slack : @lap.AssignmentResult = {
+    row_ind: [0],
+    col_ind: [0],
+    total_cost: 1.0,
+    u: [6.0],
+    v: [-5.0, -5.0],
+    maximize: false,
+  }
+  assert_false(@lap.verify_duality(wide_min, forged_unmatched_slack).certified)
+
+  // 6. Legitimate wide 2x3 and tall 3x2 negative-weight solutions from both JV and Hungarian certify cleanly.
+  let rect_w = @lap.CostMatrix::from_rows([[-3.0, 5.0, -1.0], [2.0, -7.0, 4.0]])
+  let rect_t = rect_w.transpose()
+  for maximize in [false, true] {
+    assert_true(
+      @lap.verify_duality(rect_w, @lap.jv_solve(rect_w, maximize~)).certified,
+    )
+    assert_true(
+      @lap.verify_duality(rect_w, @lap.hungarian_solve(rect_w, maximize~)).certified,
+    )
+    assert_true(
+      @lap.verify_duality(rect_t, @lap.jv_solve(rect_t, maximize~)).certified,
+    )
+    assert_true(
+      @lap.verify_duality(rect_t, @lap.hungarian_solve(rect_t, maximize~)).certified,
+    )
+  }
+}

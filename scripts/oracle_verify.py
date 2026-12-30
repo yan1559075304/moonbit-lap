@@ -119,6 +119,20 @@ def verify_dual_external(
     else:
         viol = float(np.max(uv[finite_mask] - cost[finite_mask]))
     assert viol <= tol, f"Dual feasibility violation {viol} > {tol}"
+    if nr < nc:
+        matched_cols = set(r for r in c_ind.tolist())
+        sign_viol = float(np.max(-v if maximize else v))
+        assert sign_viol <= tol, f"Wide matrix column dual sign violation {sign_viol} > {tol}"
+        for c in range(nc):
+            if c not in matched_cols:
+                assert abs(float(v[c])) <= tol, f"Unmatched column {c} dual slack {v[c]} != 0"
+    elif nr > nc:
+        matched_rows = set(r for r in r_ind.tolist())
+        sign_viol = float(np.max(-u if maximize else u))
+        assert sign_viol <= tol, f"Tall matrix row dual sign violation {sign_viol} > {tol}"
+        for r in range(nr):
+            if r not in matched_rows:
+                assert abs(float(u[r])) <= tol, f"Unmatched row {r} dual slack {u[r]} != 0"
     assert abs(float(u.sum() + v.sum()) - float(report["total_cost"])) <= tol
 
 

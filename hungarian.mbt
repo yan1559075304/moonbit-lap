@@ -14,8 +14,10 @@ pub(all) struct DualCertificate {
 
 ///|
 /// Verifies primal feasibility, dual feasibility (`u_i + v_j <= c_ij` for minimize,
-/// `u_i + v_j >= c_ij` for maximize, and zero-slack dual signs on unmatched vertices),
-/// complementary slackness on assigned pairs, and strong duality gap.
+/// `u_i + v_j >= c_ij` for maximize, and full rectangular sign constraints `v_j <= 0`
+/// for all `j` when `rows < cols` or `u_i <= 0` for all `i` when `rows > cols`, reversed
+/// for `maximize=true`), complementary slackness (including `0` dual slack on unmatched
+/// excess vertices), and strong duality gap.
 ///
 /// Intended for verifying primal-dual outputs produced by this library's solvers;
 /// artificially huge canceling duals (e.g. `u = 1e12, v = -1e12`) inflate the local
@@ -90,36 +92,36 @@ pub fn verify_duality(
       }
     }
   }
-  // Unmatched rows (when rows > cols) or unmatched cols (when rows < cols)
-  // correspond to dummy 0-cost slack variables; their duals should stay <= 0
-  // for minimize (or >= 0 for maximize).
-  for r = 0; r < nr; r = r + 1 {
-    if !matched_r[r] {
-      let viol = if res.maximize { -res.u[r] } else { res.u[r] }
-      if viol > max_viol || is_nan_f64(viol) {
-        max_viol = viol
-      }
-      let slack_tol = match tol {
-        Some(t) => t
-        None => 1.0e-9 * (abs_f64(res.u[r]) + primal_abs_sum)
-      }
-      if !(viol <= slack_tol) {
-        feasible_ok = false
-      }
+  // For rectangular matrices, the excess side has <= 1 inequality constraints, so ALL
+  // duals on that side (both matched and unmatched) must satisfy v_j <= 0 (or u_i <= 0)
+  // for minimize (reversed for maximize), and unmatched vertices must have zero dual slack.
+  if nr != nc {
+    let (duals, matched) = if nr < nc {
+      (res.v, matched_c)
+    } else {
+      (res.u, matched_r)
     }
-  }
-  for c = 0; c < nc; c = c + 1 {
-    if !matched_c[c] {
-      let viol = if res.maximize { -res.v[c] } else { res.v[c] }
-      if viol > max_viol || is_nan_f64(viol) {
-        max_viol = viol
+    for idx = 0; idx < duals.length(); idx = idx + 1 {
+      let dval = duals[idx]
+      let sign_viol = if res.maximize { -dval } else { dval }
+      if sign_viol > max_viol || is_nan_f64(sign_viol) {
+        max_viol = sign_viol
       }
-      let slack_tol = match tol {
+      let side_tol = match tol {
         Some(t) => t
-        None => 1.0e-9 * (abs_f64(res.v[c]) + primal_abs_sum)
+        None => 1.0e-9 * (abs_f64(dval) + primal_abs_sum)
       }
-      if !(viol <= slack_tol) {
+      if !(sign_viol <= side_tol) {
         feasible_ok = false
+      }
+      if !matched[idx] {
+        let slack_gap = abs_f64(dval)
+        if slack_gap > max_comp_gap || is_nan_f64(slack_gap) {
+          max_comp_gap = slack_gap
+        }
+        if !(slack_gap <= side_tol) {
+          comp_ok = false
+        }
       }
     }
   }
