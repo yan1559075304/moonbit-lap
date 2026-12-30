@@ -226,7 +226,10 @@ pub fn blossom_max_weight_matching(
     let out : Array[Int32] = []
     let stk = [b]
     while !stk.is_empty() {
-      let cur = stk.pop().unwrap()
+      let cur = match stk.pop() {
+        Some(v) => v
+        None => break
+      }
       if cur < n {
         out.push(cur)
       } else {
@@ -298,7 +301,13 @@ pub fn blossom_max_weight_matching(
     let bb = inblossom[base]
     let mut bv = inblossom[v]
     let mut bw = inblossom[w]
-    let b = unusedblossoms.pop().unwrap()
+    let b = match unusedblossoms.pop() {
+      Some(id) => id
+      None => -1
+    }
+    if b < 0 {
+      return
+    }
     blossombase[b] = base
     blossomparent[b] = -1
     blossomparent[bb] = b
@@ -558,7 +567,10 @@ pub fn blossom_max_weight_matching(
     let mut augmented = false
     while true {
       while !queue.is_empty() && !augmented {
-        let v = queue.pop().unwrap()
+        let v = match queue.pop() {
+          Some(node) => node
+          None => break
+        }
         for p in neighbend[v] {
           let k = p / 2
           let w = endpoint[p]

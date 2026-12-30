@@ -658,8 +658,14 @@ pub fn[T] min_heap_pop(h : MinHeap[T]) -> (Double, T)? {
   }
   let top_k = h.keys[0]
   let top_v = h.vals[0]
-  let last_k = h.keys.pop().unwrap()
-  let last_v = h.vals.pop().unwrap()
+  let last_k = match h.keys.pop() {
+    Some(k) => k
+    None => return None
+  }
+  let last_v = match h.vals.pop() {
+    Some(v) => v
+    None => return None
+  }
   let new_n = h.keys.length()
   if new_n > 0 {
     h.keys[0] = last_k

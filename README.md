@@ -1,6 +1,11 @@
 # moonbit-lap (`yan1559075304/lap`)
 
+[![mooncakes.io](https://img.shields.io/badge/mooncakes.io-yan1559075304%2Flap-blue)](https://mooncakes.io/docs/yan1559075304/lap) [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-green.svg)](LICENSE) [![CI](https://github.com/yan1559075304/moonbit-lap/actions/workflows/ci.yml/badge.svg)](https://github.com/yan1559075304/moonbit-lap/actions/workflows/ci.yml)
+
 Pure-MoonBit **Linear Assignment, K-Best Matching, Exact Optimal Transport, and Graph Optimization** engine and standalone CLI (`cmd/main`).
+
+- **Install (`mooncakes.io`)**: `moon add yan1559075304/lap`
+- **Package Docs**: <https://mooncakes.io/docs/yan1559075304/lap>
 
 `moonbit-lap` focuses on **MoonBit's `scipy.optimize.linear_sum_assignment`** (rectangular **Jonker-Volgenant** + **Kuhn-Munkres** with primal-dual optimality certificates) + **Murty K-Best** assignments & replacement-cost sensitivity margins + **Exact Earth Mover's Distance (EMD)** + **C/Fortran-order NumPy `.npy` & DIMACS I/O**, alongside stack-safe iterative sparse matching (**Hopcroft-Karp**, **König's Minimum Vertex Cover & Maximum Independent Set**, **Sparse Dijkstra-with-Potentials**), **Edmonds Blossom** general graph matching, **Dinic Max-Flow / Residual S-T Min-Cut**, **Min-Cost Max-Flow**, stabilized log-domain **Sinkhorn-Knopp**, and **1D Wasserstein-1** — all in 100% pure MoonBit with zero C/FFI runtime dependencies in the library package and scale-adaptive numerical tolerances across `1e-9` to `1e9`.
 
@@ -19,19 +24,34 @@ Within the MoonBit ecosystem, general graph algorithms and dedicated Optimal Tra
 
 ## Verified Toolchain & Compilation Targets
 
-Verified with:
+Verified with (`moonc >= 1.0.0-rc3`):
 
 ```text
-moon 0.1.20261207 (454d7df 2026-12-07)
-moonc v1.0.0-rc2+ca74ebe6d (2026-12-04)
-moonrun 0.1.20261207 (454d7df 2026-12-07)
+moon 0.1.20261218 (6ec65ea 2026-12-18)
+moonc v1.0.0-rc3+59b6157b9 (2026-12-22)
+moonrun 0.1.20261218 (6ec65ea 2026-12-18)
 ```
 
-Supported compilation targets (all verified under `--deny-warn`):
+Supported compilation targets (all verified under `--deny-warn` in both debug and `--release` modes):
 - `wasm`
-- `wasm-gc`
-- `js`
-- `native`
+- `wasm-gc` (`--release` verified)
+- `js` (`--release` verified)
+- `native` (`--release` verified)
+
+---
+
+## Feature Matrix
+
+| Capability | Functions / Modes | Targets & Parity |
+| :--- | :--- | :--- |
+| Dense Rectangular LSAP | `linear_sum_assignment`, `jv_solve`, `hungarian_solve` (`minimize` / `maximize`, `±Inf`) | `scipy.optimize.linear_sum_assignment` |
+| Primal-Dual Optimality Certificate | `verify_duality` (`DualCertificate`, per-edge tolerance & full rectangular sign checks) | Exact LP KKT parity |
+| K-Best & Sensitivity Analysis | `murty_k_best`, `compute_assignment_margins` | Exact permutation enumeration |
+| Sparse Bipartite Matching & Cover | `hopcroft_karp`, `sparse_min_cost_assignment`, `bipartite_konig_cover` | Stack-safe iterative DFS, SciPy parity |
+| General Graph Matching | `blossom_max_weight_matching`, `blossom_max_cardinality_matching` | Bitmask DP parity |
+| Max-Flow / Min-Cut & MCMF | `dinic_max_flow`, `dinic_min_cut`, `min_cost_max_flow` (Bellman-Ford + zero-eps Dijkstra) | Exact integer SSP & SciPy parity |
+| Exact & Entropic OT | `earth_movers_distance`, `sinkhorn_knopp`, `sinkhorn_divergence`, `wasserstein_1d` | SciPy HiGHS LP & `wasserstein_distance` |
+| Scientific I/O & CLI | NumPy `.npy` (C/Fortran, v1–v3), CSV, DIMACS, standalone CLI (`cmd/main`) | Zero-FFI pure MoonBit |
 
 ---
 
@@ -41,11 +61,11 @@ Supported compilation targets (all verified under `--deny-warn`):
 | :--- | :--- | :--- |
 | `types.mbt` | `CostMatrix`, `SparseBipartiteGraph` (CSR), `Edge`, `DirectedEdge`, `LapError`, `LapRng`, `MinHeap[T]` | — |
 | `jv.mbt` | Improved Jonker-Volgenant dense rectangular LSAP (`rows <= cols`, `rows > cols`, `minimize`, `maximize`, `+Inf` forbidden edges) | $O(N^3)$ |
-| `hungarian.mbt` | Kuhn-Munkres dual-potential solver & `verify_duality` (`DualCertificate` with scale-adaptive tolerance checking $u_i + v_j \le c_{ij}$ & complementary slackness) | $O(N^3)$ |
+| `hungarian.mbt` | Kuhn-Munkres dual-potential solver & `verify_duality` (`DualCertificate` with per-edge local tolerances, full rectangular excess-side dual sign checks, & unmatched zero-slack verification) | $O(N^3)$ |
 | `murty.mbt` | Murty (1968) K-best ranked assignments without duplicates (`murty_k_best`) + `compute_assignment_margins` | $O(K N^4)$ |
 | `sparse_lap.mbt` | Explicit-stack iterative Hopcroft-Karp (`hopcroft_karp`) & CSR Dijkstra-with-potentials sparse LAP (`sparse_min_cost_assignment`) | $O(E\sqrt{V})$ / $O(N(N+E)\log N)$ |
 | `blossom.mbt` | Edmonds primal-dual Blossom maximum-weight & max-cardinality general graph matching (`blossom_max_weight_matching`, `blossom_max_cardinality_matching`) | $O(V^3)$ |
-| `flow.mbt` | Successive Shortest Path Min-Cost Max-Flow (`min_cost_max_flow`) with SPFA initialization, Johnson potentials, scale-adaptive tolerances, & `verify_flow_conservation` | $O(F(V+E)\log V)$ |
+| `flow.mbt` | Successive Shortest Path Min-Cost Max-Flow (`min_cost_max_flow`) with alternating-scan Bellman-Ford negative-cycle detection, zero-tolerance mixed-scale Dijkstra, & `verify_flow_conservation` | $O(F(V+E)\log V)$ |
 | `dinic.mbt` | Explicit-stack iterative Dinic Max-Flow (`dinic_max_flow`), residual S-T Min-Cut (`dinic_min_cut`), & König min vertex cover / max independent set (`bipartite_konig_cover`) | $O(V^2 E)$ / $O(E\sqrt{V})$ |
 | `transport.mbt` | Exact EMD via MCMF (`earth_movers_distance`), log-domain Sinkhorn-Knopp (`sinkhorn_knopp`), `sinkhorn_divergence`, and exact 1D Wasserstein-1 (`wasserstein_1d`) | $O(T N^2)$ / $O(N\log N)$ |
 | `io.mbt` | CSV (`inf`/`-inf`), NumPy `.npy` v1/v2/v3 2D/1D C- & Fortran-order, and DIMACS edge/bipartite/flow I/O | — |
@@ -134,14 +154,22 @@ moon run cmd/main -- sinkhorn --cost c.npy --a a.npy --b b.npy --reg 0.02 --out 
 
 ## Verification & Large-Scale Python SciPy/NumPy Oracle
 
-Run all MoonBit formatting, interface generation, type-checks, cross-target tests, and builds:
+Run all MoonBit formatting, interface generation, type-checks, cross-target debug & `--release` tests, and builds:
 
 ```bash
+python3 tools/check-moonc-version.py
 moon fmt --check
-moon info
-moon check --deny-warn --target all
-moon test --deny-warn --target all
-moon build --target all
+moon info --target wasm-gc
+moon check --target all --deny-warn
+moon test --target all --deny-warn
+moon test --target js --release --deny-warn
+moon test --target wasm-gc --release --deny-warn
+moon test --target native --release --deny-warn
+moon build --target js --release --deny-warn
+moon build --target wasm-gc --release --deny-warn
+moon build --target native --release --deny-warn
+moon package --list
+(cd examples/public_consumer && moon run .)
 ```
 
 Run the 930-case randomized Python oracle verification suite (`scripts/oracle_verify.py`, covering 120 LAP across all 4 solvers & `1e-9`–`1e9` scales vs `scipy.optimize.linear_sum_assignment` + LP dual checks; 105 EMD incl. `1e-9`–`1e9` & 3×3 fractional-mass matrix vs HiGHS LP; 102 Dinic maxflow/mincut incl. `1e9` fractional capacities & 20,000-node chain vs `scipy.sparse.csgraph.maximum_flow`; 100 Murty K-best vs exact enumeration; 100 Edmonds Blossom vs exact bitmask DP; 265 mixed-scale `1e15`/`1e14`/`1e13`/`1e12` stress checks; 121 fractional negative-cycle & zero-cycle checks vs `fractions.Fraction`; Sparse/König/MCMF/Sinkhorn/Wasserstein-1D/NPY/Benchmark checks; and CLI exit-code-1 error checks):
@@ -154,7 +182,7 @@ python3 scripts/oracle_verify.py
 
 ## License & Upstream Attribution
 
-Licensed under the **Apache License, Version 2.0** (see [LICENSE](LICENSE) and [NOTICE](NOTICE)).
+Licensed under the **Apache License, Version 2.0** (see [LICENSE](LICENSE), [NOTICE](NOTICE), and [SOURCES.md](SOURCES.md)).
 
 ### Contributors & Commit History
 
