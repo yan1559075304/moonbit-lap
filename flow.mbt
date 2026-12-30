@@ -233,9 +233,11 @@ pub fn min_cost_max_flow(
     let bf_dist = Array::make(n, inf)
     let path_abs = Array::make(n, 0.0)
     bf_dist[source] = 0.0
-    for _round = 0; _round < n; _round = _round + 1 {
+    for round = 0; round < n; round = round + 1 {
       let mut updated = false
-      for u = 0; u < n; u = u + 1 {
+      let rev_scan = round % 2 == 1
+      for k = 0; k < n; k = k + 1 {
+        let u = if rev_scan { n - 1 - k } else { k }
         if bf_dist[u] >= inf {
           continue
         }

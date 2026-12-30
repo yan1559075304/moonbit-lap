@@ -21,7 +21,10 @@ pub(all) struct DualCertificate {
 ///
 /// Intended for verifying primal-dual outputs produced by this library's solvers;
 /// artificially huge canceling duals (e.g. `u = 1e12, v = -1e12`) inflate the local
-/// per-edge tolerance. When `tol` is `None`, checks use per-edge local tolerance
+/// per-edge tolerance. Note that `certified == false` does not necessarily imply the
+/// assignment is suboptimal: when a matrix mixes extreme magnitude scales (such as
+/// `1e12` alongside `O(1)` entries), floating-point precision in dual values may be
+/// insufficient. When `tol` is `None`, checks use per-edge local tolerance
 /// `1e-9 * (|u_i| + |v_j| + |c_ij|)` with no fixed floor and no global matrix maximum
 /// inflation. When `tol` is `Some(t)`, `t` is enforced strictly without silent relaxation.
 pub fn verify_duality(
